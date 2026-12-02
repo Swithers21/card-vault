@@ -1,7 +1,8 @@
 // A master set's binder the way it is in real life: pages of 4, 9, 12 or 16 pockets, the pockets in your own order,
 // and pack art or an empty pocket wherever you keep one. Kept on the checklist (and synced with it):
 //   per     pockets on a page (9 unless chosen)
-//   layout  the pockets in order: a card's product id, "pack:<product id>:<k>" a pack's art, "gap:<k>" an empty pocket
+//   layout  the pockets in order: a card's product id, "copy:<product id>:<k>" an extra copy of it (decoration: a
+//           second field center, say), "pack:<product id>:<k>" a pack's art, "gap:<k>" an empty pocket
 //   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
 import {html, useState, useEffect, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl} from "../ui.js";
 import {put} from "../store.js";
@@ -18,8 +19,10 @@ export const pageMinOf = per => PAGE_MIN[per] || 300;
 
 const isPack = k => typeof k === "string" && k.startsWith("pack:");
 const isGap = k => typeof k === "string" && k.startsWith("gap:");
+const isCopy = k => typeof k === "string" && k.startsWith("copy:");
 
-// the binder's pockets in order: [{key, card} | {key, pack: product id} | {key, gap: true}]. A card the layout doesn't
+// the binder's pockets in order: [{key, card} | {key, card, copy: true} | {key, pack: product id} | {key, gap: true}]. An
+// extra copy shows while its card does (a field center's, unless field centers are turned off). A card the layout doesn't
 // place (new to the set, or turned back on) goes after the card before it in the set's order (the set's first card:
 // before the first card, so pack art at the front stays at the front).
 export function arrange(cards, layout) {
@@ -31,6 +34,9 @@ export function arrange(cards, layout) {
     if (typeof k === "number") {
       const p = byId.get(k);
       if (p && !placed.has(k)) { out.push({key: k, card: p}); placed.add(k); }
+    } else if (isCopy(k)) {
+      const p = byId.get(+k.split(":")[1]);
+      if (p) out.push({key: k, card: p, copy: true});
     } else if (isPack(k)) out.push({key: k, pack: +k.split(":")[1]});
     else if (isGap(k)) out.push({key: k, gap: true});
   }
@@ -55,13 +61,13 @@ export function moved(keys, from, to) {
   return out;
 }
 
-// the order to keep: the pockets shown, with the cards hidden for now (tokens turned off, say) kept where they were
+// the order to keep: the pockets shown, with the ones hidden for now (tokens turned off, say, and their extra copies)
+// kept where they were
 export function keepHidden(keys, old) {
   const shown = new Set(keys), after = new Map(), lead = [];
   let prev = null;
   for (const k of old || []) {
     if (shown.has(k)) { prev = k; continue; }
-    if (typeof k !== "number") continue;   // (pack art or an empty pocket taken out stays out)
     if (prev == null) lead.push(k);
     else { if (!after.has(prev)) after.set(prev, []); after.get(prev).push(k); }
   }
@@ -69,19 +75,36 @@ export function keepHidden(keys, old) {
   for (const k of keys) { out.push(k); if (after.has(k)) out.push(...after.get(k)); }
   return out;
 }
-export const saveLayout = (list, keys) => {
-  const layout = keepHidden(keys, list.layout), fit = {};
+export const saveLayout = (list, keys, without) => {
+  // (without: a pocket taken out, gone from the order whether shown or not)
+  const layout = keepHidden(keys.filter(k => k !== without), (list.layout || []).filter(k => k !== without)), fit = {};
   for (const k of Object.keys(list.fit || {})) if (layout.includes(k)) fit[k] = list.fit[k];   // (a pack art taken out: its cut too)
   return put("lists", Object.assign({}, list, {layout, fit}));
 };
-export const newPack = id => "pack:" + id + ":" + uid().slice(0, 6);
-export const newGap = () => "gap:" + uid().slice(0, 6);
+// (each pocket's own short name: the random end of an id, so two added at once never share one)
+const tag = () => uid().slice(-8);
+export const newPack = id => "pack:" + id + ":" + tag();
+export const newGap = () => "gap:" + tag();
+export const newCopy = id => "copy:" + id + ":" + tag();
+// which pockets are filled: a card's own pocket by your first copy (wherever its extra copies are), each extra copy by
+// one more, in binder order. owned: product id -> how many you have
+export function filled(slots, owned) {
+  const copies = new Map(), out = new Map();
+  for (const s of slots) {
+    if (!s.card) continue;
+    let need = 1;
+    if (s.copy) { const n = (copies.get(s.card.id) || 0) + 1; copies.set(s.card.id, n); need = 1 + n; }
+    out.set(s.key, (owned.get(s.card.id) || 0) >= need);
+  }
+  return out;
+}
 
 // what a pocket holds, in words: "Red-Eyes Black Dragon Exceed (EN036 Ultra)", "the pack art", "the empty pocket"
 export function pocketName(slot) {
   if (!slot) return "";
   if (slot.gap) return "the empty pocket";
   if (slot.pack) return "the pack art";
+  if (slot.copy) return "an extra copy of " + pocketName({card: slot.card});
   const p = slot.card, code = p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "");
   return cleanName(p.name) + " (" + [code, labelOf(p)].filter(Boolean).join(" ") + ")";
 }
@@ -152,7 +175,7 @@ export function BinderSheet({list, onClose, onArrange}) {
       <div class="field"><span>Pockets on a page</span>
         <div class="seg" role="group" aria-label="Pockets on a page">${PAGE_SIZES.map(n => html`<button type="button" class="chip" aria-pressed=${per === n} onClick=${() => setPer(n)}>${n}</button>`)}</div></div>
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
-      <p class="hint">Put the cards in your binder's order, and add pack art or an empty pocket anywhere.</p>
+      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty pocket anywhere.</p>
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
         <p class="hint">Every card in number order again, without the pack art and empty pockets.</p>` : null}
     </div>`;
@@ -199,11 +222,12 @@ export function PackPicker({list, onPick, onClose}) {
 }
 
 // ---------- arranging: tap a pocket, then tap the pocket it goes in ----------
-export function ArrangeBar({picked, onAddPack, onAddGap, onAdjust, onRemove, onLeave, onUndo, onDone}) {
+export function ArrangeBar({picked, onAddPack, onAddGap, onAddCopy, onAdjust, onRemove, onLeave, onUndo, onDone}) {
   if (picked) return html`<div class="arrange-bar" role="status">
     <span>Moving ${pocketName(picked)}. Tap the pocket it goes in.</span>
     <span class="arrange-actions">${picked.pack ? html`<button type="button" onClick=${onAdjust}>Adjust</button>` : null}
-      ${picked.pack || picked.gap ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
+      ${picked.card ? html`<button type="button" onClick=${onAddCopy}>Add a copy</button>` : null}
+      ${picked.pack || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
       <button type="button" onClick=${onLeave}>Leave it here</button></span></div>`;
   return html`<div class="arrange-bar" role="status">
     <span>Tap a pocket to move it.</span>

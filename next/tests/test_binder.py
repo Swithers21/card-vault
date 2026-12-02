@@ -1,6 +1,6 @@
 """A master set's binder as it is in real life: pages of 4, 9, 12 or 16 pockets, the cards in your own order (tap a
-pocket, then the pocket it goes in), pack art and empty pockets anywhere, kept when tokens are turned off and on, and
-the set's own order back in one tap.  Run: python -m unittest discover -s next/tests
+pocket, then the pocket it goes in), pack art, extra copies (decoration) and empty pockets anywhere, kept when tokens
+are turned off and on, and the set's own order back in one tap.  Run: python -m unittest discover -s next/tests
 """
 import unittest
 
@@ -176,14 +176,21 @@ class Binder(unittest.TestCase):
                 arranged: m.arrange(cards, [3, 'pack:9:x', 1]).map(s => s.key),
                 packFirst: m.arrange(cards, ['pack:9:x', 3]).map(s => s.key),
                 later: m.moved([1, 2, 3, 4], 1, 3), earlier: m.moved([1, 2, 3, 4], 4, 2),
-                // cards hidden for now keep their place; pack art taken out stays out
-                kept: m.keepHidden([2, 1], [5, 1, 6, 'gap:z', 2])};
+                // pockets hidden for now (a hidden card, its extra copy) keep their place
+                kept: m.keepHidden([2, 1], [5, 1, 6, 'copy:6:z', 2]),
+                // a card's own pocket takes your first copy, wherever its extra copies are
+                filled: [...m.filled([{key: 'copy:1:a', card: {id: 1}, copy: true}, {key: 'copy:1:b', card: {id: 1}, copy: true}, {key: 1, card: {id: 1}}],
+                                     new Map([[1, 2]])).entries()],
+                // pockets added at the same moment each get their own name
+                distinct: new Set([m.newCopy(1), m.newCopy(1), m.newPack(2), m.newPack(2), m.newGap(), m.newGap()]).size};
         }""")
         self.assertEqual(got["arranged"], [3, 4, "pack:9:x", 1, 2])
         self.assertEqual(got["packFirst"], ["pack:9:x", 1, 2, 3, 4])                   # (pack art at the front stays first)
         self.assertEqual(got["later"], [2, 3, 1, 4])
         self.assertEqual(got["earlier"], [1, 4, 2, 3])
-        self.assertEqual(got["kept"], [5, 2, 1, 6])
+        self.assertEqual(got["kept"], [5, 2, 1, 6, "copy:6:z"])
+        self.assertEqual(got["filled"], [["copy:1:a", True], ["copy:1:b", False], [1, True]])
+        self.assertEqual(got["distinct"], 6)
 
     def test_pack_art_cut_to_fill_its_pocket(self):
         page = self.open()
@@ -219,6 +226,49 @@ class Binder(unittest.TestCase):
         page.locator(".arrange-bar button", has_text="Remove").click()
         page.wait_for_function("!document.querySelector('.pocket-pack')")
         self.assertEqual(page.evaluate("window.cvn.store.db.lists[0].fit"), {})
+
+    def test_extra_copies_to_decorate_with(self):
+        page = self.open()
+        self.arrange(page)
+        self.tap(page, "Token: Yugi")
+        page.locator(".arrange-bar button", has_text="Add a copy").click()
+        self.assertIn("Moving an extra copy of Token: Yugi (EN047 Token)", page.inner_text(".arrange-bar"))
+        self.tap(page, "Card 1 (EN001")
+        page.wait_for_function("document.querySelector('.pocket-tag span').textContent.includes('(extra)')")
+        self.tap(page, "an extra copy")
+        page.locator(".arrange-bar button", has_text="Add a copy").click()            # (another, next to it)
+        page.locator(".arrange-bar button", has_text="Leave it here").click()
+        page.wait_for_function("document.querySelectorAll('.pocket').length === 13")
+        self.assertEqual(self.tags(page)[:3], ["EN047 Token (extra)", "EN047 Token (extra)", "EN001 Common"])
+        self.assertIn("0 of 11", page.inner_text(".worth"))                            # (extra copies aren't to collect)
+        page.locator(".arrange-bar .arrange-done").click()
+        # two tokens: its own pocket and one extra filled, the other extra still to get
+        page.evaluate("() => { window.cvn.store.put('items', {id: 't', pid: 110, ed: '1st Edition', cond: 'NM', qty: 2, place: '', stock: false, added: '2026-12-01'}); }")
+        page.wait_for_function("document.querySelector('.worth').innerText.includes('1 of 11')")
+        page.wait_for_function("JSON.stringify([...document.querySelectorAll('.pocket')].filter(p => p.textContent.includes('Token')).map(p => p.classList.contains('missing'))) === '[false,true,false]'")
+        # still need: just the cards
+        page.locator(".chip", has_text="Still need").click()
+        page.wait_for_function("document.querySelectorAll('.pocket').length === 10")
+        self.assertNotIn("(extra)", page.inner_text(".binder"))
+        page.locator(".chip", has_text="Have").click()
+        page.wait_for_function("document.querySelectorAll('.pocket').length === 1")    # (the token: not its extra copies)
+        page.locator(".chip", has_text="Every card").click()
+        # hidden with their card, and back with it
+        page.locator(".chip", has_text="Tokens").click()
+        page.wait_for_function("document.querySelectorAll('.pocket').length === 10")
+        self.arrange(page)
+        self.tap(page, "Card 3 (EN003")
+        self.tap(page, "Card 1 (EN001")
+        page.locator(".arrange-bar .arrange-done").click()
+        page.locator(".chip", has_text="Tokens").click()
+        page.wait_for_function("document.querySelectorAll('.pocket').length === 13")
+        self.assertEqual(self.tags(page)[:3], ["EN047 Token (extra)", "EN047 Token (extra)", "EN003 Common"])
+        # taking one out
+        self.arrange(page)
+        page.locator(".pocket[aria-label^='an extra copy']").first.click()
+        page.locator(".arrange-bar button", has_text="Remove").click()
+        page.wait_for_function("document.querySelectorAll('.pocket').length === 12")
+        self.assertEqual(sum(1 for k in self.layout(page) if str(k).startswith("copy:110:")), 1)
 
 
 if __name__ == "__main__":
