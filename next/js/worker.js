@@ -11,8 +11,16 @@ let byNum = new Map();   // "cori:1" -> rows
 let names = [];          // lowercased names, for searching
 let byName = [];         // name -> rows
 let setCodes = new Map();
+let tagOf = null;        // row -> 0, or 1 a token, 2 a field center card
+let linked = [];         // set -> rows filed elsewhere that belong with it (its field centers, an old set's promos)
+let homeOf = new Map();  // such a row -> the set it belongs with
 
 const KIND = ["card", "sealed", "token"];
+const TAGS = [undefined, "token", "center"];
+// a token by its name, "Token: Joey and Red-Eyes Black Dragon", "Sky Striker Ace Token", "Token (Yusei)"; not a card
+// about tokens, "Token Stampede"
+const TOKEN_NAME = /^(?:art )?token\s*(?::|\(|$)|\btoken(?:\s*\([^()]*\))*$/i;
+const CENTER_NAME = /\bfield center\b/i;
 // a card's name without the rarity TCGplayer adds to it, "Dark Magician (Quarter Century Secret Rare)": a card's
 // printings in every rarity group under one name (the same words as ui.js's cleanName)
 const RARITY_WORDS = /\s*\((?:[^()]*\b(?:rare|common|parallel|starfoil|shatterfoil|mosaic|duel terminal|short print|platinum|prismatic|starlight|ghost|collector's|ultimate|gold|secret|ultra|super)\b[^()]*)\)/gi;
@@ -27,9 +35,13 @@ async function getJSON(name, v) {
   if (!r.ok) throw new Error(name + ": " + r.status);
   return r.json();
 }
+// a card number's key: "CORI-EN001" -> "cori:1"; letters after the region code are part of it, "BETB-ENSP1" (a
+// Premiere promo) -> "betb:sp1", "SS02-ENA01" -> "ss02:a1"
 const numKey = (num) => {
-  const m = /^([A-Z0-9]+)-[A-Z]{0,2}?(\d+)([A-Z]?)$/i.exec(String(num || "").trim());
-  return m ? m[1].toLowerCase() + ":" + (+m[2]) + m[3].toLowerCase() : "";
+  const m = /^([A-Z0-9]+)-([A-Z]*?)(\d+)([A-Z]?)$/i.exec(String(num || "").trim());
+  if (!m) return "";
+  const letters = m[2].toLowerCase();
+  return m[1].toLowerCase() + ":" + (letters.length > 2 ? letters.slice(2) : "") + (+m[3]) + m[4].toLowerCase();
 };
 
 async function load({known}) {
@@ -46,15 +58,24 @@ async function load({known}) {
   cleanNames = [];
   groupOf = C.names.map(nm => { const k = clean(nm).toLowerCase(); if (!groups.has(k)) { groups.set(k, cleanNames.length); cleanNames.push(k); } return groups.get(k); });
   byId = new Map(); bySet = C.sets.map(() => []); byNum = new Map(); byName = cleanNames.map(() => []);
+  const nameTag = C.names.map(nm => CENTER_NAME.test(nm) ? 2 : TOKEN_NAME.test(nm) ? 1 : 0);
+  tagOf = new Uint8Array(n);
   for (let r = 0; r < n; r++) {
     byId.set(c.id[r], r);
     bySet[c.set[r]].push(r);
     byName[groupOf[c.name[r]]].push(r);
     const k = numKey(c.num[r]);
     if (k) { const l = byNum.get(k); if (l) l.push(r); else byNum.set(k, [r]); }
+    if ((c.kind[r] & 3) !== 1) tagOf[r] = nameTag[c.name[r]] || ((c.kind[r] & 3) === 2 || /^TKN\d*-/i.test(c.num[r] || "") ? 1 : 0);
   }
-  // (a set's cards in number order; within a number, the commoner rarity first; sealed products last)
-  for (const rows of bySet) rows.sort((a, b) => ((c.kind[a] & 3) !== 0) - ((c.kind[b] & 3) !== 0) || cmpNum(c.num[a], c.num[b]) || c.rar[a] - c.rar[b]);
+  const at = new Map(C.sets.map((s, i) => [String(s[0]), i]));
+  linked = C.sets.map(() => []); homeOf = new Map();
+  for (const [gid, ids] of Object.entries(C.links || {})) {
+    const i = at.get(gid);
+    if (i != null) for (const id of ids) if (byId.has(id)) { linked[i].push(byId.get(id)); homeOf.set(byId.get(id), i); }
+  }
+  for (const rows of bySet) rows.sort(binderOrder);
+  for (const rows of linked) rows.sort(binderOrder);
   names = cleanNames.map(s => s.replace(/[^a-z0-9 ]+/g, " "));
   setCodes = new Map(C.sets.map((s, i) => [String(s[2] || "").toLowerCase(), i]));
   return {version: v, generated: GENERATED, history: HISTORY, sets: C.sets.length, printings: n};
@@ -64,12 +85,26 @@ function cmpNum(a, b) {
   if (x && y && +x[1] !== +y[1]) return +x[1] - +y[1];
   return String(a).localeCompare(String(b));
 }
+// where a printing goes in a master set's binder: the set's cards in number order (within a number, the commoner
+// rarity first), then its promos ("BETB-ENSP1"), then its tokens, then its field center cards; sealed products last
+function placeOf(r) {
+  const c = C.cards;
+  if ((c.kind[r] & 3) === 1) return 9;
+  if (tagOf[r]) return 1 + tagOf[r];
+  const num = String(c.num[r] || ""), code = String(C.sets[c.set[r]][2] || "");
+  return !num || (code && num.toUpperCase().startsWith(code.toUpperCase() + "-") && /-[A-Z]{0,2}\d+[A-Z]?$/i.test(num)) ? 0 : 1;
+}
+function binderOrder(a, b) {
+  const c = C.cards;
+  return placeOf(a) - placeOf(b) || cmpNum(c.num[a], c.num[b]) || c.rar[a] - c.rar[b];
+}
 function product(r) {
   const c = C.cards, id = c.id[r], s = C.sets[c.set[r]], k = c.kind[r];
   const prices = {}, raw = P.get(id);
   if (raw) for (let i = 0; i + 6 <= raw.length; i += 6) prices[EDS[raw[i]]] = {m: raw[i + 1], low: raw[i + 2], d1: raw[i + 3], d7: raw[i + 4], d30: raw[i + 5]};
   return {id, set: c.set[r], setId: s[0], setName: s[1], setCode: s[2], setDate: s[3], name: C.names[c.name[r]], number: c.num[r],
-    rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], noPhoto: !!(k & 4), prices};
+    rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], tag: TAGS[tagOf[r]], goesWith: homeOf.has(r) ? C.sets[homeOf.get(r)][1] : undefined,
+    noPhoto: !!(k & 4), prices};
 }
 let SETS = null;
 function sets() {
@@ -79,20 +114,25 @@ function search({q, limit = 80, cards = false}) {
   q = String(q || "").trim().toLowerCase();
   if (!q) return {sets: [], items: []};
   const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1)) { seen.add(r); out.push(r); } };
-  // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001" (every way of splitting the set's code from the
-  // card's number is tried: set codes can end in digits, like RA03)
+  // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001", "BETB-ENSP1", "betb sp1" (every way of splitting
+  // the set's code from the card's number is tried: set codes can end in digits, like RA03)
   const flat = q.replace(/\s+/g, " ");
   for (let k = 2; k <= Math.min(5, flat.length - 1); k++) {
     const code = flat.slice(0, k);
     if (!/^[a-z0-9]+$/.test(code)) break;
-    const m = /^[\s-]*(?:[a-z]{2})?\s*(\d{1,3})([a-z]?)$/.exec(flat.slice(k));
-    if (m) (byNum.get(code + ":" + (+m[1]) + m[2]) || []).forEach(add);
+    const m = /^[\s-]*([a-z]*)\s*(\d{1,3})([a-z]?)$/.exec(flat.slice(k));
+    if (!m) continue;
+    // (the letters before the number: a region, "en"; a section, "sp"; or both, "ensp")
+    const L = m[1], tail = (+m[2]) + m[3];
+    for (const sec of L.length > 2 ? [L.slice(2), L] : L ? [L, ""] : [""]) (byNum.get(code + ":" + sec + tail) || []).forEach(add);
   }
   // a set code: its sets
   const matchSets = [];
   for (const [code, i] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) matchSets.push(i);
   // names: every word somewhere in the name; starting with what's typed first
-  const words = q.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  // ("card" left out: a field center card is a "Field Center Token" on TCGplayer)
+  let words = q.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  if (words.some(w => w !== "card" && w !== "cards")) words = words.filter(w => w !== "card" && w !== "cards");
   if (words.length) {
     const hits = [];
     for (let i = 0; i < names.length; i++) {
@@ -167,7 +207,7 @@ function market() {
       s.sealed++;
       const name = C.names[c.name[r]], k = sealedKind(name), m = topPrice(id);
       if (k === "box" || k === "pack" || k === "case") s[k] = better(s[k], id, m, name);
-    } else if (kind === 0) {
+    } else if (kind === 0 && !tagOf[r]) {
       const m = topPrice(id);
       if (m != null && (!s.top || m > s.top.m)) s.top = {id, m};
     }
@@ -179,7 +219,7 @@ function setMarket({i, n = 10}) {
   const rows = bySet[i] || [], c = C.cards, order = {pack: 0, sleeved: 1, box: 2, case: 3, other: 4};
   const sealed = rows.filter(r => (c.kind[r] & 3) === 1).map(r => Object.assign(product(r), {sealedKind: sealedKind(C.names[c.name[r]]), top: topPrice(c.id[r])}))
     .sort((a, b) => order[a.sealedKind] - order[b.sealedKind] || /1st/i.test(b.name) - /1st/i.test(a.name) || (b.top || 0) - (a.top || 0));
-  const chase = rows.filter(r => (c.kind[r] & 3) === 0).map(r => [r, topPrice(c.id[r])]).filter(x => x[1] != null)
+  const chase = rows.filter(r => (c.kind[r] & 3) === 0 && !tagOf[r]).map(r => [r, topPrice(c.id[r])]).filter(x => x[1] != null)
     .sort((a, b) => b[1] - a[1]).slice(0, n).map(([r]) => product(r));
   return {sealed, chase};
 }
@@ -191,7 +231,12 @@ const handlers = {
   sets,
   search,
   products: ({ids}) => ids.map(id => byId.has(id) ? product(byId.get(id)) : null),
-  set: ({i}) => (bySet[i] || []).map(product),
+  // a set's printings in binder order, with the ones filed elsewhere that belong with it (linked: true)
+  set: ({i}) => {
+    const own = bySet[i] || [], more = linked[i] || [];
+    const rows = more.length ? own.concat(more).sort(binderOrder) : own, extra = new Set(more);
+    return rows.map(r => extra.has(r) ? Object.assign(product(r), {linked: true}) : product(r));
+  },
   printings: ({id}) => { const r = byId.get(id); return r == null ? [] : byName[groupOf[C.cards.name[r]]].map(product); },
   // all printings of these card names (a checklist of a card in every rarity, the chibi cards say)
   named: ({ids}) => { const out = new Set(); for (const id of ids) { const r = byId.get(id); if (r != null) byName[groupOf[C.cards.name[r]]].forEach(x => out.add(x)); } return [...out].map(product); }

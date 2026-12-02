@@ -1,6 +1,6 @@
 // Adding cards: find a printing by its name or the code under its picture (CORI-EN001), then say which edition,
 // what condition, how many and where they're kept. The search stays put, so a run of cards goes in quickly.
-import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, shortRarity, toast, uid, round2, plural} from "../ui.js";
+import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, labelOf, toast, uid, round2, plural} from "../ui.js";
 import {db, useDb, put, setSetting} from "../store.js";
 import {search, priceOf, editionsOf, CONDITIONS, useDataInfo} from "../data.js";
 import {back} from "../nav.js";
@@ -33,7 +33,7 @@ export function AddScreen({q}) {
       ${res.items.map(p => html`<button type="button" class="tile" key=${p.id} onClick=${() => setPick(p)}>
         <${Sleeve} p=${p}/>
         <div class="tile-meta"><div class="tile-name">${cleanName(p.name)}</div>
-          <div class="tile-sub">${(p.number || p.setCode) + " · " + (p.kind === "card" ? shortRarity(p.rarity) : p.kind === "token" ? "Token" : "Sealed")}</div><div class="tile-price">${money(priceOf(p)?.m)}</div></div></button>`)}
+          <div class="tile-sub">${(p.number || p.setCode) + " · " + labelOf(p)}</div><div class="tile-price">${money(priceOf(p)?.m)}</div></div></button>`)}
     </div>
     ${pick ? html`<${AddSheet} p=${pick} forShop=${forShop} onClose=${() => setPick(null)}/>` : null}`;
 }

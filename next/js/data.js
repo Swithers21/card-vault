@@ -1,5 +1,7 @@
 // The card data, asked of the background helper (worker.js). Products come back as
-// {id, set, setId, setName, setCode, setDate, name, number, rarity, kind: card|sealed|token, noPhoto, prices: {edition: {m, low, d1, d7, d30}}}
+// {id, set, setId, setName, setCode, setDate, name, number, rarity, kind: card|sealed|token, tag: token|center (a token,
+// a field center card) or none, goesWith (the set a printing filed elsewhere belongs with), noPhoto,
+// prices: {edition: {m, low, d1, d7, d30}}}
 import {useState, useEffect} from "./ui.js";
 import {gradedPrice} from "./pricecharting.js";
 

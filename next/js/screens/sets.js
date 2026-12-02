@@ -1,6 +1,7 @@
-// Master sets: a set's every card in every rarity (and its tokens, and extras like its Premiere promo), laid out as
-// binder pages of nine pockets; and checklists of your own (every chibi card, say). What's missing is faded, with its price.
-import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, shortRarity, toast, uid, fmtDate} from "../ui.js";
+// Master sets: a set's every card in every rarity, its promos (the Premiere promo, "BETB-ENSP1"), its tokens and its
+// field center cards, laid out as binder pages of nine pockets; and checklists of your own (every chibi card, say).
+// What's missing is faded, with its price.
+import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, labelOf, toast, uid, fmtDate} from "../ui.js";
 import {db, useDb, put, remove} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo} from "../data.js";
 import {back, go} from "../nav.js";
@@ -8,20 +9,31 @@ import {back, go} from "../nav.js";
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
 const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
 
-// a checklist's printings: [products]
+// a set's promos: its Premiere or Sneak Preview promo, Special Edition promos ("CBLZ-ENSE1")
+const isPromo = p => !p.tag && /-(?:EN)?(?:SP|SE|DE|AE)\d+$/i.test(p.number || "");
+// what a master set has besides its cards, whether shown or not: {promos, tokens, centers}
+const extrasOf = all => ({promos: all.filter(isPromo).length, tokens: all.filter(p => p.tag === "token").length, centers: all.filter(p => p.tag === "center").length});
+
+// a checklist's printings: [products] (a master set's also says what else the set has: .extras {promos, tokens, centers})
 export function useChecklist(list) {
   const [cards, setCards_] = useState(null);
   const info = useDataInfo();
-  const key = list ? JSON.stringify([list.setId, list.tokens, list.extra, list.skip, list.pids, list.every]) : "";
+  const key = list ? JSON.stringify([list.setId, list.tokens, list.centers, list.extra, list.skip, list.pids, list.every]) : "";
   useEffect(() => {
     if (!list || !info.ready) return;
     let live = true;
     (async () => {
-      let out = [];
+      let out = [], extras = null;
       if (list.kind === "set") {
         const s = (await allSets()).find(x => x.id === list.setId);
-        out = s ? (await setCards(s.i)).filter(p => p.kind === "card" || (list.tokens && p.kind === "token")) : [];
-        if (list.extra && list.extra.length) out = out.concat((await products(list.extra)).filter(Boolean));
+        const all = s ? (await setCards(s.i)).filter(p => p.kind !== "sealed") : [];
+        extras = extrasOf(all);
+        // (tokens and field centers, unless they're turned off; field centers are on unless said otherwise)
+        out = all.filter(p => p.tag === "token" ? !!list.tokens : p.tag === "center" ? list.centers !== false : true);
+        if (list.extra && list.extra.length) {
+          const seen = new Set(all.map(p => p.id));
+          out = out.concat((await products(list.extra)).filter(p => p && !seen.has(p.id) && seen.add(p.id)));
+        }
       } else {
         const every = list.every && list.every.length ? await named(list.every) : [];
         const one = list.pids && list.pids.length ? (await products(list.pids)).filter(Boolean) : [];
@@ -30,7 +42,9 @@ export function useChecklist(list) {
           .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)) || a.set - b.set || String(a.number).localeCompare(String(b.number)));
       }
       const skip = new Set(list.skip || []);
-      if (live) setCards_(out.filter(p => !skip.has(p.id)));
+      out = out.filter(p => !skip.has(p.id));
+      if (extras) out.extras = extras;
+      if (live) setCards_(out);
     })();
     return () => { live = false; };
   }, [key, info.ready]);
@@ -74,6 +88,7 @@ export function SetScreen({id}) {
   const [adding, setAdding] = useState(false);
   if (!list) return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>Master set</h1></header><p class="hint">This checklist was removed.</p>`;
   const pr = cards ? progressOf(cards, owned) : null;
+  const ex = cards && cards.extras, also = ex ? alsoIn(ex, list) : "";
   const shown = !cards ? [] : show === "need" ? cards.filter(p => !owned.has(p.id)) : show === "have" ? cards.filter(p => owned.has(p.id)) : cards;
   const pages = [];
   for (let i = 0; i < shown.length; i += 9) pages.push(shown.slice(i, i + 9));
@@ -86,17 +101,27 @@ export function SetScreen({id}) {
       <div class="worth-sub">${pr.have === pr.total && pr.total ? "Finished. Every card is in." : plural(pr.total - pr.have, "card") + " to go, about " + moneyBig(pr.toGo) + " at today's prices"}</div></section>` : html`<p class="hint">Laying out the binder…</p>`}
     <div class="seg" role="group" aria-label="Show" style="margin:0 0 18px">
       ${[["all", "Every card"], ["need", "Still need"], ["have", "Have"]].map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${show === k} onClick=${() => setShow(k)}>${l}</button>`)}
-      ${list.kind === "set" ? html`<button type="button" class="chip" aria-pressed=${!!list.tokens} onClick=${() => put("lists", Object.assign({}, list, {tokens: !list.tokens}))}>Tokens</button>` : null}
+      ${ex && ex.tokens ? html`<button type="button" class="chip" aria-pressed=${!!list.tokens} onClick=${() => put("lists", Object.assign({}, list, {tokens: !list.tokens}))}>Tokens</button>` : null}
+      ${ex && ex.centers ? html`<button type="button" class="chip" aria-pressed=${list.centers !== false} onClick=${() => put("lists", Object.assign({}, list, {centers: list.centers === false}))}>Field centers</button>` : null}
     </div>
+    ${also ? html`<p class="hint" style="margin:-8px 0 18px">${also}</p>` : null}
     <div class="binder">${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
       <div class="page-n">Page ${n + 1 + (show === "all" ? "" : "")}</div>
       <div class="pockets">${pg.map(p => { const have = owned.has(p.id); return html`<a class=${"pocket" + (have ? "" : " missing")} key=${p.id} href=${"#/card/" + p.id}>
         <${Sleeve} p=${p}/>
-        <div class="pocket-tag"><span>${(p.number || "").replace(/^.*-/, "")} ${shortRarity(p.rarity) || (p.kind === "token" ? "Token" : "")}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div></a>`; })}</div>
+        <div class="pocket-tag"><span>${p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "")} ${labelOf(p)}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div></a>`; })}</div>
     </section>`)}</div>
     ${cards && !shown.length ? html`<p class="hint">${show === "need" ? "Nothing missing." : "None yet."}</p>` : null}
     <div class="btn-row" style="margin-top:28px"><button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
     ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}`;
+}
+
+// "Every card in every rarity, plus 1 promo, 5 tokens and 1 field center card": what's counted besides the cards
+function alsoIn(ex, list) {
+  const parts = [ex.promos ? plural(ex.promos, "promo") : "", ex.tokens && list.tokens ? plural(ex.tokens, "token") : "",
+    ex.centers && list.centers !== false ? plural(ex.centers, "field center card") : ""].filter(Boolean);
+  if (!parts.length) return "";
+  return "Every card in every rarity, plus " + (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0]) + ".";
 }
 
 // Starting one: pick a set (newest first), or name a checklist of your own
@@ -122,7 +147,7 @@ export function NewSetScreen({kind}) {
     const have = db.lists.find(l => l.kind === "set" && l.setId === s.id);
     if (have) { go("set/" + have.id); return; }
     const id = uid();
-    put("lists", {id, kind: "set", setId: s.id, code: s.code, name: s.name, tokens: true, extra: [], skip: [], added: new Date().toISOString()});
+    put("lists", {id, kind: "set", setId: s.id, code: s.code, name: s.name, tokens: true, centers: true, extra: [], skip: [], added: new Date().toISOString()});
     go("set/" + id);
   };
   return html`${head}
@@ -148,11 +173,11 @@ function PickCards({list, onClose}) {
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
       <div class="grabber"></div>
       <div class="sheet-head"><h2 id="pickTitle">Add to ${list.name}</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
-      <p class="hint" style="margin-top:0">${list.kind === "set" ? "Cards that belong with this set but were printed elsewhere, like its Premiere promo." : "Find a card, then add that printing or the card in every rarity."}</p>
+      <p class="hint" style="margin-top:0">${list.kind === "set" ? "Anything else you keep with this set. Its promos, tokens and field center cards are already in." : "Find a card, then add that printing or the card in every rarity."}</p>
       <div class="search" style="margin:0 0 14px"><${Icon} name="search"/><input class="input" type="search" placeholder="Card name or code" value=${text} onInput=${e => setText(e.target.value)} autofocus aria-label="Card name or code"/></div>
       <div class="rows">${res.map(p => html`<div class="row" key=${p.id}>
         <span style="width:44px"><${Sleeve} p=${p}/></span>
-        <span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${p.number} · ${shortRarity(p.rarity)}</div></span>
+        <span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${[p.number, labelOf(p)].filter(Boolean).join(" · ")}</div></span>
         <span class="row-end" style="display:grid;gap:6px"><button class="btn btn-quiet" style="min-height:36px;padding:0 12px" type="button" onClick=${() => addOne(p)}>Add</button>
           ${list.kind === "custom" ? html`<button class="btn btn-quiet" style="min-height:36px;padding:0 12px" type="button" onClick=${() => addEvery(p)}>Every rarity</button>` : null}</span></div>`)}</div>
     </div>`;
