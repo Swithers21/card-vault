@@ -5,7 +5,7 @@ import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plura
 import {db, useDb, put, remove} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts} from "../data.js";
 import {back, go} from "../nav.js";
-import {arrange, moved, saveLayout, newPack, newGap, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet} from "./binder.js";
+import {arrange, moved, saveLayout, newPack, newGap, newCopy, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
 const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
@@ -94,11 +94,14 @@ export function SetScreen({id}) {
   const layout = list && list.layout;
   const slots = useMemo(() => arrange(cards, layout), [cards, layout]);
   const prods = useProducts(slots.filter(s => s.pack).map(s => s.pack));
+  // (how many of each you have: a card's extra copies need one each)
+  const counts = useMemo(() => { const m = new Map(); for (const x of store.items) if (!x.stock && x.qty > 0) m.set(x.pid, (m.get(x.pid) || 0) + x.qty); return m; }, [store.items]);
+  const full = useMemo(() => filled(slots, counts), [slots, counts]);
   if (!list) return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>Master set</h1></header><p class="hint">This checklist was removed.</p>`;
   const pr = cards ? progressOf(cards, owned) : null;
   const ex = cards && cards.extras, also = ex ? alsoIn(ex, list) : "";
   // (still need, have: just the cards, filling the pages in order)
-  const shown = show === "all" ? slots : slots.filter(x => x.card && (show === "need" ? !owned.has(x.card.id) : owned.has(x.card.id)));
+  const shown = show === "all" ? slots : slots.filter(x => x.card && !x.copy && (show === "need" ? !owned.has(x.card.id) : owned.has(x.card.id)));
   const per = perOf(list), cols = colsOf(per), pages = [];
   for (let i = 0; i < shown.length; i += per) pages.push(shown.slice(i, i + per));
   const stop = () => { toast("Stopped tracking " + list.name, remove("lists", list.id)); go("sets"); };
@@ -111,14 +114,23 @@ export function SetScreen({id}) {
     setPicked(null);
   };
   const addFirst = k => { commit([k].concat(keys)); setPicked(k); setSheet(null); };
+  // an extra copy: next to the one picked, then picked itself, to go where it's tapped
+  const addCopy = () => {
+    const slot = slots.find(x => x.key === picked);
+    if (!slot || !slot.card) return;
+    const k = newCopy(slot.card.id), next = keys.slice();
+    next.splice(next.indexOf(picked) + 1, 0, k);
+    commit(next);
+    setPicked(k);
+  };
   const endArranging = () => { setArranging(false); setPicked(null); setUndo(null); };
   const pocket = slot => {
-    const have = slot.card && owned.has(slot.card.id), on = picked === slot.key;
+    const have = slot.card && full.get(slot.key), on = picked === slot.key;
     const cls = "pocket" + (slot.card && !have ? " missing" : "") + (slot.pack ? " pocket-pack" : "") + (slot.gap ? " pocket-gap" : "") + (on ? " picked" : "");
     const p = slot.card;
     const inner = slot.gap ? html`<div class="sleeve"></div><div class="pocket-tag"><span>Empty pocket</span></div>`
       : slot.pack ? html`<${PackArt} p=${prods.get(slot.pack) || null} fit=${list.fit && list.fit[slot.key]}/><div class="pocket-tag"><span>Pack art</span></div>`
-      : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "")} ${labelOf(p)}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
+      : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "")} ${labelOf(p)}${slot.copy ? " (extra)" : ""}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
     if (arranging) return html`<button type="button" class=${cls} key=${slot.key} aria-pressed=${on} aria-label=${pocketName(slot)} onClick=${() => tap(slot)}>${inner}</button>`;
     if (slot.gap) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
     return html`<a class=${cls} key=${slot.key} href=${"#/card/" + (slot.pack || p.id)}>${inner}</a>`;
@@ -148,7 +160,7 @@ export function SetScreen({id}) {
     ${sheet === "fit" && picked != null && String(picked).startsWith("pack:") ? html`<${FitSheet} list=${list} slotKey=${picked} p=${prods.get(+String(picked).split(":")[1]) || null}
       onClose=${() => { setSheet(null); setPicked(null); }}/>` : null}
     ${arranging && !sheet ? html`<${ArrangeBar} picked=${picked == null ? null : slots.find(x => x.key === picked)} onAddPack=${() => setSheet("pack")} onAddGap=${() => addFirst(newGap())} onAdjust=${() => setSheet("fit")}
-      onRemove=${() => { commit(keys.filter(k => k !== picked)); setPicked(null); }} onLeave=${() => setPicked(null)}
+      onRemove=${() => { const u = saveLayout(list, keys, picked); setUndo(() => u); setPicked(null); }} onAddCopy=${addCopy} onLeave=${() => setPicked(null)}
       onUndo=${undo ? () => { undo(); setUndo(null); setPicked(null); } : null} onDone=${endArranging}/>` : null}`;
 }
 
