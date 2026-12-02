@@ -53,6 +53,7 @@ def site(products=PRODUCTS):
     """A copy of next/ with the made-up data, served on a free port. Returns (url, stop)."""
     root = tempfile.mkdtemp(prefix="cvn-")
     shutil.copytree(NEXT, os.path.join(root, "next"), ignore=shutil.ignore_patterns("data", "tests", "tools"))
+    shutil.copy(os.path.join(NEXT, "..", "oauth.html"), root)   # (the website's Google sign-in page, shared)
     catalog, prices = build_data.build(tcg_data(products))
     build_data.write(os.path.join(root, "next", "data"), catalog, prices)
     handler = functools.partial(QuietHandler, directory=root)
@@ -221,7 +222,8 @@ class App(unittest.TestCase):
         page.fill(".sheet input[type=number]", "45")
         self.assertIn("Good deal: 25% under the market price of $60.00", page.inner_text(".verdict"))
         page.locator(".sheet .chip", has_text="LP").click()                          # (played: 85% of near mint)
-        self.assertEqual(page.inner_text(".verdict"), "Fair: 12% under the market price of $51.00.")
+        # (and $45 is under every played copy's listing too: the lowest is $55 near mint, $46.75 played)
+        self.assertEqual(page.inner_text(".verdict"), "Fair: 12% under the market price of $51.00. That's less than any TCGplayer listing.")
         page.locator(".sheet .btn-ink").click()
         self.assertEqual(page.evaluate("window.cvn.store.db.items.map(x => [x.pid, x.cond, x.paid])"), [[11, "LP", 45]])
 

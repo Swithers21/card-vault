@@ -18,6 +18,8 @@ const KIND = ["card", "sealed", "token"];
 const RARITY_WORDS = /\s*\((?:[^()]*\b(?:rare|common|parallel|starfoil|shatterfoil|mosaic|duel terminal|short print|platinum|prismatic|starlight|ghost|collector's|ultimate|gold|secret|ultra|super)\b[^()]*)\)/gi;
 const clean = name => String(name || "").replace(RARITY_WORDS, "").replace(/\s{2,}/g, " ").trim();
 let groupOf = [];        // name -> its group (the same card, any rarity)
+let cleanNames = null;   // the groups' names, lowercased
+let groupAt = new Map(); // a lowercased name -> its group
 const base = new URL("../data/", self.location.href);
 
 async function getJSON(name, v) {
@@ -40,7 +42,8 @@ async function load({known}) {
   pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
   const c = C.cards, n = c.id.length;
   // (names grouped by the card: the same name once its rarity is taken off)
-  const groups = new Map(), cleanNames = [];
+  const groups = groupAt = new Map();
+  cleanNames = [];
   groupOf = C.names.map(nm => { const k = clean(nm).toLowerCase(); if (!groups.has(k)) { groups.set(k, cleanNames.length); cleanNames.push(k); } return groups.get(k); });
   byId = new Map(); bySet = C.sets.map(() => []); byNum = new Map(); byName = cleanNames.map(() => []);
   for (let r = 0; r < n; r++) {
@@ -76,9 +79,15 @@ function search({q, limit = 80, cards = false}) {
   q = String(q || "").trim().toLowerCase();
   if (!q) return {sets: [], items: []};
   const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1)) { seen.add(r); out.push(r); } };
-  // a card number: "CORI-EN001", "cori001", "cori 1"
-  const m = /^([a-z0-9]{2,5})[\s-]*(?:[a-z]{2})?\s*(\d{1,3})([a-z]?)$/.exec(q);
-  if (m) (byNum.get(m[1] + ":" + (+m[2]) + m[3]) || []).forEach(add);
+  // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001" (every way of splitting the set's code from the
+  // card's number is tried: set codes can end in digits, like RA03)
+  const flat = q.replace(/\s+/g, " ");
+  for (let k = 2; k <= Math.min(5, flat.length - 1); k++) {
+    const code = flat.slice(0, k);
+    if (!/^[a-z0-9]+$/.test(code)) break;
+    const m = /^[\s-]*(?:[a-z]{2})?\s*(\d{1,3})([a-z]?)$/.exec(flat.slice(k));
+    if (m) (byNum.get(code + ":" + (+m[1]) + m[2]) || []).forEach(add);
+  }
   // a set code: its sets
   const matchSets = [];
   for (const [code, i] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) matchSets.push(i);
@@ -101,7 +110,36 @@ function search({q, limit = 80, cards = false}) {
   }
   return {sets: matchSets.slice(0, 6).map(i => sets()[i]), items: out.slice(0, limit).map(product)};
 }
+// lines from a shop's order file: which printing each one is. {pid, number, rarity, name, set} -> product id or null
+function match({rows}) {
+  const c = C.cards, rarOf = r => String(C.rarities[c.rar[r]] || "").toLowerCase();
+  return rows.map(x => {
+    if (x.pid && byId.has(+x.pid)) return +x.pid;
+    const want = String(x.rarity || "").toLowerCase().replace(/\s+/g, " ").trim();
+    // (of several printings with that number or name: the one with that rarity; any, when the file gives none)
+    const pick = rows => {
+      if (!rows || !rows.length) return null;
+      const cards = rows.filter(r => (c.kind[r] & 3) !== 1), pool = cards.length ? cards : rows;
+      if (!want) return c.id[pool[0]];
+      const same = pool.filter(r => rarOf(r) === want);
+      if (same.length) return c.id[same[0]];
+      const close = pool.filter(r => rarOf(r) && (rarOf(r).includes(want) || want.includes(rarOf(r))));
+      return close.length ? c.id[close[0]] : pool.length === 1 ? c.id[pool[0]] : null;
+    };
+    const k = numKey(x.number);
+    if (k && byNum.has(k)) { const p = pick(byNum.get(k)); if (p != null) return p; }
+    const nm = clean(x.name).toLowerCase();
+    if (!nm) return null;
+    const g = groupAt.get(nm);
+    if (g == null) return null;
+    let rows2 = byName[g];
+    const set = String(x.set || "").toLowerCase();
+    if (set) { const inSet = rows2.filter(r => String(C.sets[c.set[r]][1]).toLowerCase() === set); if (inSet.length) rows2 = inSet; }
+    return pick(rows2);
+  });
+}
 const handlers = {
+  match,
   load,
   sets,
   search,

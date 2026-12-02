@@ -10,6 +10,10 @@ import {useState, useEffect} from "./ui.js";
 
 const DB_NAME = "cardvault-next", STORES = ["items", "lists", "wants", "sales"];
 export const db = {items: [], lists: [], wants: [], sales: [], settings: {}, worth: {}, loaded: false};
+// removed records ({id, gone: true, mod}), kept so the other device learns they went (sync.js); a few months, then let go
+const gone = {items: new Map(), lists: new Map(), wants: new Map(), sales: new Map()};
+const GONE_KEEP = 120 * 864e5;
+export const STORE_NAMES = STORES;
 let idb = null, version = 0;
 const subs = new Set();
 export const subscribe = f => { subs.add(f); return () => subs.delete(f); };
@@ -38,7 +42,11 @@ export async function load() {
     idb = await openDb();
     const tx = idb.transaction([...STORES, "meta"]);
     const [lists, meta] = await Promise.all([Promise.all(STORES.map(s => req(tx.objectStore(s).getAll()))), req(tx.objectStore("meta").getAll())]);
-    STORES.forEach((s, i) => { db[s] = lists[i].filter(x => !x.gone); });
+    const old = Date.now() - GONE_KEEP;
+    STORES.forEach((s, i) => {
+      db[s] = lists[i].filter(x => !x.gone);
+      for (const x of lists[i]) if (x.gone && x.mod > old) gone[s].set(x.id, x);
+    });
     for (const m of meta) if (m.k === "settings") db.settings = m.v || {}; else if (m.k === "worth") db.worth = m.v || {};
   } catch (e) {
     // (private browsing on some phones: works for this visit only)
@@ -59,31 +67,40 @@ export function put(store, recs) {
   recs = Array.isArray(recs) ? recs : [recs];
   const list = db[store], before = recs.map(r => list.find(x => x.id === r.id) || null), now = Date.now();
   const saved = recs.map(r => Object.assign({}, r, {mod: now}));
-  db[store] = list.filter(x => !saved.some(r => r.id === x.id)).concat(saved);
+  const ids = new Set(saved.map(r => r.id));
+  db[store] = list.filter(x => !ids.has(x.id)).concat(saved);
+  for (const id of ids) gone[store].delete(id);
   write(store, saved);
   changed();
+  edits.forEach(f => f());
   return () => {
     const t = Date.now();
     const back = saved.map((r, i) => before[i] ? Object.assign({}, before[i], {mod: t}) : {id: r.id, gone: true, mod: t});
-    db[store] = db[store].filter(x => !saved.some(r => r.id === x.id)).concat(back.filter(x => !x.gone));
+    db[store] = db[store].filter(x => !ids.has(x.id)).concat(back.filter(x => !x.gone));
+    for (const x of back) if (x.gone) gone[store].set(x.id, x);
     write(store, back);
     changed();
+    edits.forEach(f => f());
   };
 }
 // Removes records; returns an Undo
 export function remove(store, ids) {
   ids = new Set(Array.isArray(ids) ? ids : [ids]);
-  const gone = db[store].filter(x => ids.has(x.id)), now = Date.now();
+  const went = db[store].filter(x => ids.has(x.id)), now = Date.now();
   db[store] = db[store].filter(x => !ids.has(x.id));
-  write(store, gone.map(x => ({id: x.id, gone: true, mod: now})));
+  const marks = went.map(x => ({id: x.id, gone: true, mod: now}));
+  for (const m of marks) gone[store].set(m.id, m);
+  write(store, marks);
   changed();
-  return () => put(store, gone);
+  edits.forEach(f => f());
+  return () => put(store, went);
 }
 function writeMeta(k, v) { if (!idb) return; try { idb.transaction("meta", "readwrite").objectStore("meta").put({k, v}); } catch (e) { /* (saving off) */ } }
 export function setSetting(k, v) {
-  db.settings = Object.assign({}, db.settings, {[k]: v});
+  db.settings = Object.assign({}, db.settings, {[k]: v}, k === "fees" ? {feesMod: Date.now()} : {});
   writeMeta("settings", db.settings);
   changed();
+  if (k === "fees") edits.forEach(f => f());
 }
 // the collection's value each day it was opened (for the line under the total)
 export function noteWorth(day, value) {
@@ -94,3 +111,23 @@ export function noteWorth(day, value) {
   db.worth = w;
   writeMeta("worth", w);
 }
+
+// ---------- for sync.js ----------
+// everything in a store, removals included
+export const everything = store => db[store].concat([...gone[store].values()]);
+// records from another device that are newer than this one's: kept (quietly: no new times)
+export function takeIn(store, recs) {
+  if (!recs.length) return;
+  const ids = new Set(recs.map(r => r.id));
+  db[store] = db[store].filter(x => !ids.has(x.id)).concat(recs.filter(r => !r.gone));
+  for (const r of recs) { if (r.gone) gone[store].set(r.id, r); else gone[store].delete(r.id); }
+  write(store, recs);
+  changed();
+}
+export const sharedSettings = () => ({fees: db.settings.fees, feesMod: db.settings.feesMod || 0});
+export function takeInSettings(s) {
+  if (s && s.fees && (s.feesMod || 0) > (db.settings.feesMod || 0)) { db.settings = Object.assign({}, db.settings, {fees: s.fees, feesMod: s.feesMod}); writeMeta("settings", db.settings); changed(); }
+}
+// (something changed here: sync.js listens, to send it along)
+const edits = new Set();
+export const onEdit = f => { edits.add(f); return () => edits.delete(f); };

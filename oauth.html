@@ -88,8 +88,12 @@
   }
   // (a link back only when this is Card Vault's own window; in a separate sign-in window it would open a second copy)
   back.hidden = !sameWindow;
+  // (the new Card Vault, in next/, notes that the sign-in should come back to it)
+  var home = "./";
+  try { if (localStorage.getItem("cardvault.v2.gdriveReturn") === "next/") { home = "next/"; localStorage.removeItem("cardvault.v2.gdriveReturn"); } } catch (e) {}
+  back.href = home;
   if (sameWindow) {
-    if (msg.ok) location.replace("./");
+    if (msg.ok) location.replace(home);
   } else {
     // Card Vault's sign-in window: close it (if the browser won't, the link above goes back)
     setTimeout(function () { try { window.close(); } catch (e) {} }, msg.ok ? 150 : 2500);
