@@ -67,6 +67,13 @@ jobs:
           CARDVAULT_PAUSE: "0.2"
         run: python update_tcgplayer_data.py
 
+      # The new Card Vault (next/, published at /next/): its card data, from the same prices. If this fails, the website
+      # still publishes (the new app keeps its last data).
+      - name: The new Card Vault's card data
+        if: hashFiles('next/tools/build_data.py') != ''
+        continue-on-error: true
+        run: if [ -f tcgplayer-data.js ]; then python next/tools/build_data.py tcgplayer-data.js next-data; fi
+
       - name: Keep the card lists and prices for tomorrow
         uses: actions/cache/save@v6
         with:
@@ -266,6 +273,11 @@ jobs:
           # (each if it's there: an earlier version being put back may not have all of them; the look-over below catches a missing one)
           for f in index.html app.css app.js config.js manifest.webmanifest oauth.html share.html sw.js; do if [ -f "$f" ]; then cp "$f" _site/; fi; done
           cp icons/*.png _site/icons/
+          # the new Card Vault, at /next/ (its tools and test files stay out)
+          if [ -f next/index.html ]; then
+            rsync -a --exclude tools --exclude tests --exclude data next/ _site/next/
+            if [ -d next-data ]; then mkdir -p _site/next/data && cp next-data/*.json _site/next/data/; fi
+          fi
           if [ -f tcgplayer-data.js ]; then cp tcgplayer-data.js tcgplayer-data-version.js _site/; fi
           if [ -f ocg-market.js ]; then cp ocg-market.js _site/; fi
           if [ -f ocg-cards.js ]; then cp ocg-cards.js _site/; fi

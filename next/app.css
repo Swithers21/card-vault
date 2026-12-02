@@ -1,0 +1,262 @@
+/* Card Vault: the look.
+   A display case: cool grey acrylic behind, white case surfaces, ink type. The cards bring the colour, and each one
+   carries its rarity's foil (rainbow for secret rares, gold for ultras, silver for supers) that slides as you scroll.
+   Barlow throughout: condensed for values and titles, semi-condensed for card codes and prices, regular for reading.
+   Built light for the phone: no blur, one shadow, nothing animates by itself. */
+
+@font-face{font-family:"Barlow";src:url(fonts/barlow-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Barlow";src:url(fonts/barlow-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Barlow";src:url(fonts/barlow-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Barlow Condensed";src:url(fonts/barlow-condensed-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Barlow Condensed";src:url(fonts/barlow-condensed-800.woff2) format("woff2");font-weight:800;font-display:swap}
+@font-face{font-family:"Barlow Semi Condensed";src:url(fonts/barlow-semi-condensed-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Barlow Semi Condensed";src:url(fonts/barlow-semi-condensed-600.woff2) format("woff2");font-weight:600;font-display:swap}
+
+:root{
+  color-scheme:light;
+  --acrylic:#E4E7EC;      /* behind everything */
+  --case:#F8F9FB;         /* surfaces */
+  --case-2:#EEF0F4;       /* inputs, pressed */
+  --hair:#CDD2DA;         /* lines */
+  --ink:#1A1D24;          /* text, the main buttons */
+  --ink-2:#4F5563;        /* quieter text */
+  --ink-3:#6B7180;        /* quietest */
+  --on-ink:#F8F9FB;
+  --gain:#0D7A44;
+  --loss:#C2202E;
+  --need:#C2202E;         /* missing from a master set */
+  --sleeve:#D5D9E0;       /* a card with no picture yet */
+  --shadow:0 1px 0 rgba(26,29,36,.06),0 6px 16px -8px rgba(26,29,36,.28);
+  --focus:#2B5BD7;
+  /* foils */
+  --rainbow:linear-gradient(100deg,#ff9fd8,#ffe27a 22%,#8ff5c9 44%,#86c4ff 66%,#c9a2ff 88%);
+  --gold:linear-gradient(100deg,#b8862b,#f2d27a 35%,#fff3c4 50%,#e6bb55 65%,#a77722);
+  --silver:linear-gradient(100deg,#9aa3b2,#e9eef6 40%,#ffffff 50%,#cfd6e2 60%,#8d97a8);
+  --r-card:4.6% / 3.2%;   /* a real card's corners */
+  --r-ui:12px;
+  --tab-h:62px;
+  --pad:16px;
+  --sans:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cond:"Barlow Condensed","Barlow",system-ui,sans-serif;
+  --semi:"Barlow Semi Condensed","Barlow",system-ui,sans-serif;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --acrylic:#1B1E24;--case:#252932;--case-2:#2E333D;--hair:#3A404C;--ink:#EDEFF3;--ink-2:#B4BAC6;--ink-3:#959CAA;--on-ink:#1B1E24;
+  --gain:#3DD68C;--loss:#FF6B6B;--need:#FF6B6B;--sleeve:#323743;--focus:#8AB0FF;
+  --shadow:0 1px 0 rgba(0,0,0,.25),0 8px 18px -8px rgba(0,0,0,.6);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --acrylic:#1B1E24;--case:#252932;--case-2:#2E333D;--hair:#3A404C;--ink:#EDEFF3;--ink-2:#B4BAC6;--ink-3:#959CAA;--on-ink:#1B1E24;
+    --gain:#3DD68C;--loss:#FF6B6B;--need:#FF6B6B;--sleeve:#323743;--focus:#8AB0FF;
+    --shadow:0 1px 0 rgba(0,0,0,.25),0 8px 18px -8px rgba(0,0,0,.6);
+  }
+}
+html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html[data-text="larger"]{font-size:18px}
+html[data-text="largest"]{font-size:20px}
+html[data-text="smaller"]{font-size:15px}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--acrylic);color:var(--ink);font:400 1rem/1.45 var(--sans);-webkit-font-smoothing:antialiased;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+img{display:block;max-width:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2.5px solid var(--focus);outline-offset:2px}
+a{color:inherit}
+.boot{height:100vh}
+.noscript{padding:24px}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.num{font-family:var(--semi);font-variant-numeric:tabular-nums;font-weight:600}
+
+/* ---------- the frame: screen + tabs (bottom on a phone, at the side on a wide screen) ---------- */
+.shell{min-height:100vh;min-height:100dvh;padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom))}
+.screen{max-width:1180px;margin:0 auto;padding:0 max(var(--pad),env(safe-area-inset-right)) 32px max(var(--pad),env(safe-area-inset-left))}
+.top{position:sticky;top:0;z-index:5;background:var(--acrylic);display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top) + 10px) 0 10px;min-height:56px}
+.top h1{margin:0;font:700 1.9rem/1 var(--cond);letter-spacing:-.005em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .back{margin-left:-8px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);
+  background:var(--case);border-top:1px solid var(--hair);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--tab-h);border:0;background:none;
+  color:var(--ink-3);font:600 .78rem/1 var(--sans);text-decoration:none}
+.tab svg{width:24px;height:24px}
+.tab[aria-current="page"]{color:var(--ink)}
+.tab[aria-current="page"] svg{stroke-width:2.2}
+@media (min-width:900px){
+  .shell{padding:0 0 0 88px}
+  .tabbar{top:0;right:auto;width:88px;grid-template-columns:1fr;grid-auto-rows:min-content;align-content:start;
+    border-top:0;border-right:1px solid var(--hair);padding:calc(env(safe-area-inset-top) + 72px) 0 0}
+  .tab{height:76px}
+  :root{--pad:28px}
+}
+
+/* ---------- buttons, fields ---------- */
+.icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--ink);flex:none}
+.icon-btn:active{background:var(--case-2)}
+.icon-btn svg{width:24px;height:24px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;
+  border:1.5px solid var(--ink);background:none;font:600 .95rem/1 var(--sans);text-decoration:none;white-space:nowrap}
+.btn-ink{background:var(--ink);color:var(--on-ink)}
+.btn-quiet{border-color:var(--hair)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn svg{width:20px;height:20px}
+.btn-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.btn-block{width:100%}
+.field{display:grid;gap:6px;margin:0 0 14px}
+.field > span{font:600 .85rem/1.2 var(--sans);color:var(--ink-2)}
+.input{width:100%;min-height:46px;padding:10px 14px;border:1.5px solid var(--hair);border-radius:var(--r-ui);background:var(--case);font-size:1rem}
+.input:focus{border-color:var(--ink);outline:none}
+.search{position:relative}
+.search svg{position:absolute;left:14px;top:50%;width:20px;height:20px;transform:translateY(-50%);color:var(--ink-3);pointer-events:none}
+.search .input{padding-left:44px;border-radius:999px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:38px;padding:0 14px;border-radius:999px;border:1.5px solid var(--hair);background:var(--case);font:600 .88rem/1 var(--sans);color:var(--ink-2)}
+.chip[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
+.stepper{display:inline-flex;align-items:center;border:1.5px solid var(--hair);border-radius:999px;background:var(--case)}
+.stepper button{width:44px;height:44px;border:0;background:none;font:700 1.3rem/1 var(--sans)}
+.stepper output{min-width:2ch;text-align:center;font:700 1.15rem/1 var(--semi)}
+.hint{color:var(--ink-3);font-size:.88rem}
+.gain{color:var(--gain)}
+.loss{color:var(--loss)}
+
+/* ---------- the card: in its sleeve, with its rarity's foil ---------- */
+.sleeve{position:relative;aspect-ratio:59/86;border-radius:var(--r-card);overflow:hidden;background:var(--sleeve);box-shadow:var(--shadow);
+  isolation:isolate}
+.sleeve img{width:100%;height:100%;object-fit:cover}
+.sleeve .stand-in{position:absolute;inset:0;display:grid;place-content:center;padding:10%;text-align:center;font:600 .78rem/1.25 var(--semi);color:var(--ink-2)}
+.foil::after{content:"";position:absolute;z-index:1;top:0;bottom:0;left:-60%;width:220%;pointer-events:none;mix-blend-mode:color-dodge;opacity:.5;
+  background:linear-gradient(115deg,transparent 28%,var(--foil-a) 38%,var(--foil-b) 44%,var(--foil-c) 50%,var(--foil-d) 56%,transparent 66%);
+  transform:translateX(-12%)}
+.foil-rainbow{--foil-a:#ff8fd2;--foil-b:#ffe27a;--foil-c:#7ff2c2;--foil-d:#8a9dff}
+.foil-gold{--foil-a:#8a5a10;--foil-b:#ffd76a;--foil-c:#fff1c0;--foil-d:#c9922f}
+.foil-silver{--foil-a:#7d8799;--foil-b:#e8edf5;--foil-c:#ffffff;--foil-d:#a9b3c4}
+.foil-silver::after{opacity:.38}
+@supports (animation-timeline:view()){
+  .foil::after{animation:foil-slide linear both;animation-timeline:view()}
+}
+@keyframes foil-slide{from{transform:translateX(-30%)}to{transform:translateX(10%)}}
+@media (prefers-reduced-motion:reduce){.foil::after{animation:none}}
+.qty-badge{position:absolute;z-index:2;right:6%;bottom:4%;min-width:26px;height:26px;padding:0 7px;border-radius:13px;display:grid;place-items:center;
+  background:var(--ink);color:var(--on-ink);font:700 .85rem/1 var(--semi)}
+
+/* the grid of cards */
+.cards{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:18px 12px}
+.tile{display:block;text-decoration:none;color:inherit;min-width:0;border:0;padding:0;background:none;text-align:left}
+.tile-meta{margin-top:7px;display:grid;grid-template-columns:minmax(0,1fr);gap:1px;min-width:0}
+.tile-name,.tile-sub,.tile-price{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile-name{font:600 .86rem/1.2 var(--sans)}
+.tile-sub{font:500 .78rem/1.25 var(--semi);color:var(--ink-3)}
+.tile-price{font:600 .92rem/1.2 var(--semi);font-variant-numeric:tabular-nums}
+
+/* ---------- the collection's value, at the top of Cards ---------- */
+.worth{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 16px;margin:6px 0 20px}
+.worth-value{font:800 clamp(2.6rem,11vw,3.6rem)/.9 var(--cond);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.worth-sub{grid-column:1;font:500 .95rem/1.3 var(--semi);color:var(--ink-2)}
+.worth-sub b{font-weight:600}
+.spark{grid-row:1 / span 2;grid-column:2;width:120px;height:52px;color:var(--ink)}
+
+/* the best card, in its slab */
+.trophy{display:grid;grid-template-columns:minmax(0,104px) minmax(0,1fr);gap:16px;align-items:center;margin:0 0 24px;padding:14px;border-radius:18px;
+  background:var(--case);text-decoration:none;color:inherit}
+.trophy-label{font:600 .82rem/1.2 var(--sans);color:var(--ink-3)}
+.trophy-name{font:700 1.35rem/1.05 var(--cond);margin:3px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.trophy-value{font:800 1.9rem/1 var(--cond);font-variant-numeric:tabular-nums}
+
+/* lists of rows (sets, sales...) */
+.section-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:26px 0 12px}
+.section-h h2{margin:0;font:700 1.3rem/1.1 var(--cond)}
+.section-h .hint{white-space:nowrap}
+.rows{display:grid;gap:2px;border-radius:16px;overflow:hidden}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 14px;background:var(--case);text-decoration:none;color:inherit;border:0;text-align:left;width:100%}
+.row-title{font:600 1rem/1.25 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-sub{font:500 .85rem/1.3 var(--semi);color:var(--ink-3)}
+.row-end{text-align:right}
+.code{display:inline-grid;place-items:center;min-width:56px;height:40px;padding:0 8px;border-radius:9px;background:var(--case-2);font:700 .95rem/1 var(--semi);letter-spacing:.02em}
+
+/* progress (a master set's): foil when it's finished */
+.bar{height:8px;border-radius:4px;background:var(--case-2);overflow:hidden}
+.bar > i{display:block;height:100%;background:var(--ink);border-radius:4px}
+.bar.done > i{background:var(--rainbow)}
+
+/* an empty screen: what to do */
+.empty{padding:48px 8px;text-align:center;max-width:420px;margin:0 auto}
+.empty h2{font:700 1.6rem/1.1 var(--cond);margin:16px 0 8px}
+.empty p{color:var(--ink-2);margin:0 0 20px}
+.empty-fan{position:relative;height:150px;width:220px;margin:0 auto}
+.empty-fan .sleeve{position:absolute;width:86px;left:50%;top:8px;transform-origin:50% 120%}
+
+/* ---------- a sheet that slides up (adding a card, editing) ---------- */
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(15,17,22,.45)}
+.sheet{position:fixed;z-index:21;left:0;right:0;bottom:0;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;
+  background:var(--case);border-radius:22px 22px 0 0;padding:8px var(--pad) calc(24px + env(safe-area-inset-bottom));
+  animation:sheet-up .22s cubic-bezier(.2,.8,.3,1)}
+@media (min-width:760px){.sheet{left:50%;right:auto;bottom:auto;top:50%;width:min(560px,92vw);transform:translate(-50%,-50%);border-radius:22px;max-height:88vh;animation:none}}
+@keyframes sheet-up{from{transform:translateY(40px);opacity:.6}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+.sheet-head{position:sticky;top:-8px;z-index:2;display:flex;align-items:center;gap:8px;padding:8px 0 10px;background:var(--case)}
+.sheet-head h2{margin:0;flex:1;font:700 1.45rem/1.1 var(--cond)}
+.grabber{width:40px;height:5px;border-radius:3px;background:var(--hair);margin:2px auto 6px}
+@media (min-width:760px){.grabber{display:none}}
+
+/* ---------- a card's page: the slab ---------- */
+.slab{display:grid;gap:20px;margin-top:4px}
+@media (min-width:760px){.slab{grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:start;gap:36px}}
+.slab-case{border-radius:20px;padding:12px 12px 16px;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,.25));
+  border:1px solid var(--hair);max-width:380px;width:100%;margin:0 auto}
+:root[data-theme="dark"] .slab-case{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02))}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .slab-case{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02))}}
+.slab-label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:end;padding:10px 12px 10px 14px;margin-bottom:12px;
+  border-radius:10px;background:var(--case);position:relative;overflow:hidden}
+.slab-label::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--stripe,var(--ink-3))}
+.slab-label.foil-rainbow{--stripe:var(--rainbow)}
+.slab-label.foil-gold{--stripe:var(--gold)}
+.slab-label.foil-silver{--stripe:var(--silver)}
+.slab-label.foil-rainbow::after,.slab-label.foil-gold::after,.slab-label.foil-silver::after{content:none}
+.slab-name{font:700 1.15rem/1.1 var(--cond)}
+.slab-code{font:600 .85rem/1.2 var(--semi);color:var(--ink-2)}
+.slab-grade{grid-row:1 / span 2;grid-column:2;text-align:right;font:800 1.5rem/1 var(--cond)}
+.slab-grade small{display:block;font:600 .7rem/1.2 var(--sans);color:var(--ink-3)}
+.slab .sleeve{border-radius:var(--r-card)}
+.price-big{font:800 3rem/.9 var(--cond);font-variant-numeric:tabular-nums;margin:0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:2px;border-radius:14px;overflow:hidden;margin:16px 0}
+.fact{background:var(--case);padding:10px 12px}
+.fact b{display:block;font:600 1.15rem/1.2 var(--semi);font-variant-numeric:tabular-nums}
+.fact span{font:500 .8rem/1.2 var(--sans);color:var(--ink-3)}
+.chart{width:100%;height:120px;color:var(--ink)}
+
+/* ---------- a master set: its binder pages ---------- */
+.pockets{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:10px}
+.pocket{position:relative;border:0;padding:0;background:none;text-align:left;min-width:0;text-decoration:none;color:inherit}
+.pocket.missing .sleeve{background:transparent;box-shadow:none;outline:1.5px dashed var(--hair);outline-offset:-1.5px}
+.pocket.missing img{opacity:.22;filter:grayscale(1)}
+.pocket.missing .foil::after{opacity:.12}
+.pocket-tag{margin-top:5px;font:600 .74rem/1.2 var(--semi);color:var(--ink-3);display:flex;justify-content:space-between;gap:4px}
+.pocket.missing .pocket-tag b{color:var(--need)}
+
+/* a passing message, with Undo */
+.toast{position:fixed;z-index:30;left:50%;bottom:calc(var(--tab-h) + 14px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  display:flex;align-items:center;gap:14px;max-width:min(520px,calc(100vw - 24px));padding:12px 12px 12px 18px;border-radius:14px;
+  background:var(--ink);color:var(--on-ink);font:500 .95rem/1.3 var(--sans);box-shadow:var(--shadow)}
+.toast button{border:0;background:none;color:inherit;font:700 .95rem/1 var(--sans);text-decoration:underline;padding:8px}
+@media (min-width:900px){.toast{bottom:24px;margin-left:44px}}
+
+/* the binder: pages of nine, side by side when there's room (an open binder on a wide screen) */
+.binder{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px 26px}
+.page{content-visibility:auto;contain-intrinsic-size:auto 560px}
+.page-n{font:600 .8rem/1 var(--semi);color:var(--ink-3);margin:0 0 8px}
+.page .pockets{--cols:3}
+
+/* a deal's verdict */
+.verdict{margin:0 0 16px;padding:12px 14px;border-radius:12px;font:600 1rem/1.35 var(--sans);background:var(--case-2)}
+.verdict-good{background:color-mix(in srgb,var(--gain) 16%,var(--case));color:var(--gain)}
+.verdict-high{background:color-mix(in srgb,var(--loss) 14%,var(--case));color:var(--loss)}
+.empty-fan .sleeve{background:var(--ink)}
+.empty-fan .foil::after{opacity:.85;mix-blend-mode:screen}
+.fact span{display:block}
+.fact .fact-change{font:600 .8rem/1.3 var(--semi)}
+.facts-4{grid-template-columns:1fr 1fr}
+@media (min-width:1000px){.facts-4{grid-template-columns:repeat(4,1fr)}}
+.chart-ends{display:flex;justify-content:space-between;margin-top:2px}

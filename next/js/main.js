@@ -1,0 +1,106 @@
+// Card Vault: the frame. Four tabs (your cards, master sets, the hunt, the shop) and the screens they open, by the
+// address after # (so the phone's back gesture works): #/cards, #/card/123, #/add, #/sets, #/set/abc, #/hunt, #/shop.
+import {html, render, useState, useEffect, Icon, Toasts} from "./ui.js";
+import {load, db, useDb, setSetting} from "./store.js";
+import {useDataInfo} from "./data.js";
+import {back} from "./nav.js";
+import {CardsScreen} from "./screens/cards.js";
+import {AddScreen} from "./screens/add.js";
+import {CardScreen} from "./screens/card.js";
+import {SetsScreen, SetScreen, NewSetScreen} from "./screens/sets.js";
+import {HuntScreen} from "./screens/hunt.js";
+import {ShopScreen} from "./screens/shop.js";
+
+const TABS = [["cards", "Cards"], ["sets", "Sets"], ["hunt", "Hunt"], ["shop", "Shop"]];
+const parse = () => {
+  const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
+  const [page, a, b] = (path || "cards").split("/").map(decodeURIComponent);
+  return {page, a, b, q: new URLSearchParams(query || "")};
+};
+// which tab a screen belongs to
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop"};
+
+function useRoute() {
+  const [r, setR] = useState(parse);
+  useEffect(() => {
+    const f = () => { setR(parse()); try { sessionStorage.setItem("cvn.nav", "1"); } catch (e) { /* (off) */ } };
+    addEventListener("hashchange", f);
+    return () => removeEventListener("hashchange", f);
+  }, []);
+  // (a new screen starts at its top; going back returns to where you were, which the browser does itself)
+  useEffect(() => { if (r.page !== "cards" && r.page !== "sets") window.scrollTo(0, 0); }, [r.page, r.a]);
+  return r;
+}
+
+function Screen({r}) {
+  switch (r.page) {
+    case "card": return html`<${CardScreen} id=${+r.a} item=${r.q.get("copy")}/>`;
+    case "add": return html`<${AddScreen} q=${r.q}/>`;
+    case "sets": return html`<${SetsScreen}/>`;
+    case "set": return html`<${SetScreen} id=${r.a}/>`;
+    case "new-set": return html`<${NewSetScreen} kind=${r.a}/>`;
+    case "hunt": return html`<${HuntScreen} view=${r.a}/>`;
+    case "shop": return html`<${ShopScreen} view=${r.a}/>`;
+    case "settings": return html`<${SettingsScreen}/>`;
+    default: return html`<${CardsScreen}/>`;
+  }
+}
+
+function App() {
+  const r = useRoute();
+  const store = useDb();
+  const tab = TAB_OF[r.page] || "cards";
+  if (!store.loaded) return html`<div class="boot"></div>`;
+  return html`<div class="shell">
+    <main class="screen" id="main"><${Screen} r=${r}/></main>
+    <nav class="tabbar" aria-label="Sections">
+      ${TABS.map(([k, label]) => html`<a class="tab" href=${"#/" + k} aria-current=${tab === k ? "page" : null}><${Icon} name=${k}/>${label}</a>`)}
+    </nav>
+    <${Toasts}/>
+  </div>`;
+}
+
+// ---------- Settings ----------
+const THEMES = [["auto", "Match my phone"], ["light", "Light"], ["dark", "Dark"]];
+const TEXT = [["smaller", "Smaller"], ["normal", "Normal"], ["larger", "Larger"], ["largest", "Largest"]];
+function readLook() { try { return JSON.parse(localStorage.getItem("cvn.look") || "{}"); } catch (e) { return {}; } }
+function setLook(k, v) {
+  const look = Object.assign(readLook(), {[k]: v});
+  try { localStorage.setItem("cvn.look", JSON.stringify(look)); } catch (e) { /* (storage off) */ }
+  const d = document.documentElement;
+  if (look.theme === "light" || look.theme === "dark") d.dataset.theme = look.theme; else delete d.dataset.theme;
+  if (look.text && look.text !== "normal") d.dataset.text = look.text; else delete d.dataset.text;
+}
+export function SettingsScreen() {
+  const [look, setL] = useState(readLook);
+  const data = useDataInfo();
+  const store = useDb();
+  const pick = (k, v) => { setLook(k, v); setL(readLook()); };
+  const fees = store.settings.fees || {pct: 13.25, flat: 0.3};
+  return html`
+    <header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button><h1>Settings</h1></header>
+    <section class="section-h"><h2>Colours</h2></section>
+    <div class="seg" role="group" aria-label="Colours">${THEMES.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.theme || "auto") === k} onClick=${() => pick("theme", k)}>${l}</button>`)}</div>
+    <section class="section-h"><h2>Text size</h2></section>
+    <div class="seg" role="group" aria-label="Text size">${TEXT.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.text || "normal") === k} onClick=${() => pick("text", k)}>${l}</button>`)}</div>
+    <p class="hint">Colours and text size are kept on this device only.</p>
+    <section class="section-h"><h2>Selling fees</h2><span class="hint">for the shop's profit</span></section>
+    <div class="facts" style="grid-template-columns:1fr 1fr">
+      <label class="fact"><span>Percent of each sale</span><input class="input" type="number" min="0" max="50" step="0.01" inputmode="decimal" value=${fees.pct}
+        onChange=${e => setSetting("fees", Object.assign({}, fees, {pct: +e.target.value || 0}))}/></label>
+      <label class="fact"><span>Plus, per order ($)</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" value=${fees.flat}
+        onChange=${e => setSetting("fees", Object.assign({}, fees, {flat: +e.target.value || 0}))}/></label>
+    </div>
+    <section class="section-h"><h2>Card data</h2></section>
+    <p class="hint">${data.ready ? "TCGplayer prices from " + new Date(data.generated).toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"}) + ", " + data.printings.toLocaleString() + " printings in " + data.sets.toLocaleString() + " sets. New prices arrive every evening."
+      : data.error ? "The card data couldn't load: " + data.error + ". It loads again when you reopen Card Vault online." : "Loading the card data…"}</p>`;
+}
+
+// ---------- start ----------
+load();
+// (for checking the app: its storage and data, from the browser's console or a test)
+import * as store from "./store.js";
+import * as data from "./data.js";
+window.cvn = {store, data};
+render(html`<${App}/>`, document.getElementById("app"));
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

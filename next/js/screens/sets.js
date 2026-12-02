@@ -1,0 +1,159 @@
+// Master sets: a set's every card in every rarity (and its tokens, and extras like its Premiere promo), laid out as
+// binder pages of nine pockets; and checklists of your own (every chibi card, say). What's missing is faded, with its price.
+import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, shortRarity, toast, uid, fmtDate} from "../ui.js";
+import {db, useDb, put, remove} from "../store.js";
+import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo} from "../data.js";
+import {back, go} from "../nav.js";
+
+const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
+const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
+
+// a checklist's printings: [products]
+export function useChecklist(list) {
+  const [cards, setCards_] = useState(null);
+  const info = useDataInfo();
+  const key = list ? JSON.stringify([list.setId, list.tokens, list.extra, list.skip, list.pids, list.every]) : "";
+  useEffect(() => {
+    if (!list || !info.ready) return;
+    let live = true;
+    (async () => {
+      let out = [];
+      if (list.kind === "set") {
+        const s = (await allSets()).find(x => x.id === list.setId);
+        out = s ? (await setCards(s.i)).filter(p => p.kind === "card" || (list.tokens && p.kind === "token")) : [];
+        if (list.extra && list.extra.length) out = out.concat((await products(list.extra)).filter(Boolean));
+      } else {
+        const every = list.every && list.every.length ? await named(list.every) : [];
+        const one = list.pids && list.pids.length ? (await products(list.pids)).filter(Boolean) : [];
+        const seen = new Set();
+        out = every.concat(one).filter(p => !seen.has(p.id) && seen.add(p.id))
+          .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)) || a.set - b.set || String(a.number).localeCompare(String(b.number)));
+      }
+      const skip = new Set(list.skip || []);
+      if (live) setCards_(out.filter(p => !skip.has(p.id)));
+    })();
+    return () => { live = false; };
+  }, [key, info.ready]);
+  return cards;
+}
+export function progressOf(cards, owned) {
+  let have = 0, toGo = 0;
+  for (const p of cards) { if (owned.has(p.id)) have++; else toGo += cheapest(p) || 0; }
+  return {have, total: cards.length, toGo};
+}
+
+export function SetsScreen() {
+  const store = useDb();
+  const lists = store.lists.slice().sort((a, b) => String(b.added).localeCompare(String(a.added)));
+  return html`<header class="top"><h1>Master sets</h1><a class="icon-btn" href="#/new-set/set" aria-label="Start a master set"><${Icon} name="plus"/></a></header>
+    ${lists.length ? html`<div class="rows">${lists.map(l => html`<${ListRow} key=${l.id} list=${l}/>`)}</div>
+      <div class="btn-row"><a class="btn" href="#/new-set/set"><${Icon} name="binder"/>Start a master set</a><a class="btn btn-quiet" href="#/new-set/custom"><${Icon} name="list"/>Make a checklist</a></div>`
+    : html`<div class="empty"><h2>Your master sets</h2><p>Pick a set and Card Vault lays out every card in every rarity as binder pages, with what you still need and what it costs. Or make a checklist of your own, like every chibi card.</p>
+      <div class="btn-row" style="justify-content:center"><a class="btn btn-ink" href="#/new-set/set"><${Icon} name="binder"/>Start a master set</a><a class="btn" href="#/new-set/custom"><${Icon} name="list"/>Make a checklist</a></div></div>`}`;
+}
+function ListRow({list}) {
+  const store = useDb();
+  const cards = useChecklist(list);
+  const owned = useMemo(() => ownedPids(store.items), [store.items]);
+  const pr = cards ? progressOf(cards, owned) : null;
+  const done = pr && pr.total && pr.have === pr.total;
+  return html`<a class="row" href=${"#/set/" + list.id} style="grid-template-columns:auto minmax(0,1fr)">
+    <span class="code">${list.kind === "set" ? list.code || "Set" : html`<${Icon} name="list"/>`}</span>
+    <span style="display:grid;gap:6px"><span style="display:flex;justify-content:space-between;gap:10px"><span class="row-title">${list.name}</span>
+      <span class="num">${pr ? pr.have + " of " + pr.total : ""}</span></span>
+      <div class=${"bar" + (done ? " done" : "")}><i style=${"width:" + (pr && pr.total ? 100 * pr.have / pr.total : 0) + "%"}></i></div>
+      <span class="row-sub">${!pr ? "…" : done ? "Finished" : plural(pr.total - pr.have, "card") + " to go, about " + moneyBig(pr.toGo)}</span></span></a>`;
+}
+
+export function SetScreen({id}) {
+  const store = useDb();
+  const list = store.lists.find(l => l.id === id);
+  const cards = useChecklist(list);
+  const owned = useMemo(() => ownedPids(store.items), [store.items]);
+  const [show, setShow] = useState("all");
+  const [adding, setAdding] = useState(false);
+  if (!list) return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>Master set</h1></header><p class="hint">This checklist was removed.</p>`;
+  const pr = cards ? progressOf(cards, owned) : null;
+  const shown = !cards ? [] : show === "need" ? cards.filter(p => !owned.has(p.id)) : show === "have" ? cards.filter(p => owned.has(p.id)) : cards;
+  const pages = [];
+  for (let i = 0; i < shown.length; i += 9) pages.push(shown.slice(i, i + 9));
+  const stop = () => { toast("Stopped tracking " + list.name, remove("lists", list.id)); go("sets"); };
+  return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>${list.name}</h1>
+      <button class="icon-btn" type="button" aria-label="Add cards to this checklist" onClick=${() => setAdding(true)}><${Icon} name="plus"/></button></header>
+    ${pr ? html`<section class="worth" style="grid-template-columns:minmax(0,1fr)">
+      <div class="worth-value">${pr.have}<span style="font-size:.45em;font-weight:700;color:var(--ink-3)"> of ${pr.total}</span></div>
+      <div class=${"bar" + (pr.total && pr.have === pr.total ? " done" : "")} style="height:10px;margin:6px 0 4px"><i style=${"width:" + (pr.total ? 100 * pr.have / pr.total : 0) + "%"}></i></div>
+      <div class="worth-sub">${pr.have === pr.total && pr.total ? "Finished. Every card is in." : plural(pr.total - pr.have, "card") + " to go, about " + moneyBig(pr.toGo) + " at today's prices"}</div></section>` : html`<p class="hint">Laying out the binder…</p>`}
+    <div class="seg" role="group" aria-label="Show" style="margin:0 0 18px">
+      ${[["all", "Every card"], ["need", "Still need"], ["have", "Have"]].map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${show === k} onClick=${() => setShow(k)}>${l}</button>`)}
+      ${list.kind === "set" ? html`<button type="button" class="chip" aria-pressed=${!!list.tokens} onClick=${() => put("lists", Object.assign({}, list, {tokens: !list.tokens}))}>Tokens</button>` : null}
+    </div>
+    <div class="binder">${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
+      <div class="page-n">Page ${n + 1 + (show === "all" ? "" : "")}</div>
+      <div class="pockets">${pg.map(p => { const have = owned.has(p.id); return html`<a class=${"pocket" + (have ? "" : " missing")} key=${p.id} href=${"#/card/" + p.id}>
+        <${Sleeve} p=${p}/>
+        <div class="pocket-tag"><span>${(p.number || "").replace(/^.*-/, "")} ${shortRarity(p.rarity) || (p.kind === "token" ? "Token" : "")}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div></a>`; })}</div>
+    </section>`)}</div>
+    ${cards && !shown.length ? html`<p class="hint">${show === "need" ? "Nothing missing." : "None yet."}</p>` : null}
+    <div class="btn-row" style="margin-top:28px"><button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
+    ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}`;
+}
+
+// Starting one: pick a set (newest first), or name a checklist of your own
+export function NewSetScreen({kind}) {
+  const q = new URLSearchParams(location.hash.split("?")[1] || "");
+  const [all, setAll] = useState([]);
+  const [find, setFind] = useState(q.get("code") || "");
+  const [name, setName] = useState("");
+  const info = useDataInfo();
+  useEffect(() => { allSets().then(setAll); }, [info.ready]);
+  const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button>
+    <h1>${kind === "custom" ? "New checklist" : "Start a master set"}</h1></header>`;
+  if (kind === "custom") {
+    const make = () => { const id = uid(); put("lists", {id, kind: "custom", name: name.trim() || "My checklist", pids: [], every: [], added: new Date().toISOString()}); go("set/" + id); };
+    return html`${head}<label class="field"><span>Name it</span><input class="input" value=${name} onInput=${e => setName(e.target.value)} placeholder="Chibi cards" autofocus/></label>
+      <p class="hint">Then add cards to it: one printing, or a card in every rarity it was printed in.</p>
+      <button class="btn btn-ink" type="button" onClick=${make}>Make the checklist</button>`;
+  }
+  const t = find.trim().toLowerCase();
+  const tracked = new Set(db.lists.filter(l => l.kind === "set").map(l => l.setId));
+  const shown = all.filter(s => s.cards > 0 && (!t || s.name.toLowerCase().includes(t) || String(s.code).toLowerCase().startsWith(t))).slice(0, 80);
+  const start = s => {
+    const have = db.lists.find(l => l.kind === "set" && l.setId === s.id);
+    if (have) { go("set/" + have.id); return; }
+    const id = uid();
+    put("lists", {id, kind: "set", setId: s.id, code: s.code, name: s.name, tokens: true, extra: [], skip: [], added: new Date().toISOString()});
+    go("set/" + id);
+  };
+  return html`${head}
+    <div class="search" style="margin:4px 0 16px"><${Icon} name="search"/><input class="input" type="search" placeholder="Set name or code, like CORI" value=${find} onInput=${e => setFind(e.target.value)} autofocus aria-label="Find a set"/></div>
+    <div class="rows">${shown.map(s => html`<button type="button" class="row" key=${s.id} onClick=${() => start(s)}>
+      <span class="code">${s.code || "—"}</span><span><div class="row-title">${s.name}</div><div class="row-sub">${[s.date ? fmtDate(s.date) : "", plural(s.cards, "printing")].filter(Boolean).join(" · ")}</div></span>
+      <span class="row-end hint">${tracked.has(s.id) ? "Tracking" : ""}</span></button>`)}</div>
+    ${!all.length ? html`<p class="hint">${info.error ? "The set list couldn't load." : "Loading the sets…"}</p>` : null}`;
+}
+
+// adding cards to a checklist: a printing, or (checklists of your own) a card in every rarity
+function PickCards({list, onClose}) {
+  const [text, setText] = useState("");
+  const [res, setRes] = useState([]);
+  useEffect(() => { const t = text.trim(); if (!t) { setRes([]); return; } let live = true; const k = setTimeout(() => search(t, {limit: 60, cards: true}).then(r => live && setRes(r.items)), 120); return () => { live = false; clearTimeout(k); }; }, [text]);
+  const addOne = p => {
+    const key = list.kind === "set" ? "extra" : "pids";
+    if ((list[key] || []).includes(p.id)) { toast("Already on it"); return; }
+    toast("Added " + cleanName(p.name) + " (" + p.number + ")", put("lists", Object.assign({}, list, {[key]: (list[key] || []).concat(p.id)})));
+  };
+  const addEvery = p => toast("Added " + cleanName(p.name) + " in every rarity", put("lists", Object.assign({}, list, {every: (list.every || []).concat(p.id)})));
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="pickTitle">Add to ${list.name}</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <p class="hint" style="margin-top:0">${list.kind === "set" ? "Cards that belong with this set but were printed elsewhere, like its Premiere promo." : "Find a card, then add that printing or the card in every rarity."}</p>
+      <div class="search" style="margin:0 0 14px"><${Icon} name="search"/><input class="input" type="search" placeholder="Card name or code" value=${text} onInput=${e => setText(e.target.value)} autofocus aria-label="Card name or code"/></div>
+      <div class="rows">${res.map(p => html`<div class="row" key=${p.id}>
+        <span style="width:44px"><${Sleeve} p=${p}/></span>
+        <span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${p.number} · ${shortRarity(p.rarity)}</div></span>
+        <span class="row-end" style="display:grid;gap:6px"><button class="btn btn-quiet" style="min-height:36px;padding:0 12px" type="button" onClick=${() => addOne(p)}>Add</button>
+          ${list.kind === "custom" ? html`<button class="btn btn-quiet" style="min-height:36px;padding:0 12px" type="button" onClick=${() => addEvery(p)}>Every rarity</button>` : null}</span></div>`)}</div>
+    </div>`;
+}

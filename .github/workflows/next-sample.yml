@@ -1,0 +1,52 @@
+name: New Card Vault - sample data for development
+
+# Only for building the new Card Vault: when this branch's data tools change, it builds the new app's card data
+# from the latest TCGplayer prices and puts it, with a few sets' card pictures, on the next-sample branch.
+# The website isn't touched.
+
+on:
+  push:
+    branches: [next-dev]
+    paths: [".github/workflows/next-sample.yml", "next/tools/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Bring back the latest card lists and prices
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            tcgplayer-cache
+            tcgplayer-data.js
+            tcgplayer-data-version.js
+          key: tcgplayer-${{ github.run_id }}
+          restore-keys: tcgplayer-
+      - name: Download prices if there were none to bring back
+        env:
+          CARDVAULT_PAUSE: "0.2"
+        run: |
+          if [ ! -f tcgplayer-data.js ]; then python update_tcgplayer_data.py; fi
+          ls -la tcgplayer-data.js
+      - name: Build the new app's data
+        run: python next/tools/build_data.py tcgplayer-data.js sample/data && ls -la sample/data
+      - name: A few sets' pictures
+        run: python next/tools/sample_for_dev.py sample/data sample/img && du -sh sample/img
+      - name: Put it on the next-sample branch
+        run: |
+          cd sample
+          git init -q -b next-sample
+          git config user.name "github-actions[bot]"
+          git config user.email "41898099+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Sample data for the new Card Vault ($(date -u +%F))"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" next-sample

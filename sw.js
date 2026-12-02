@@ -27,6 +27,8 @@ self.addEventListener("fetch", event => {
   // Only this website's own files (not other sites at the same address).
   const scope = new URL(self.registration.scope).pathname;
   if (!url.pathname.startsWith(scope)) return;
+  // (the new Card Vault, in next/, has its own)
+  if (url.pathname.startsWith(scope + "next/")) return;
   // Always fresh: the "are there new prices?" check and the Google sign-in page.
   if (/tcgplayer-data-version\.js$|oauth\.html$|share\.html$/.test(url.pathname)) return;
   event.respondWith(fromNetworkOrSaved(request, event));
