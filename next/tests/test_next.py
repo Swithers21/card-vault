@@ -44,17 +44,17 @@ PRODUCTS = [
 ]
 
 
-def tcg_data(products=PRODUCTS):
+def tcg_data(products=PRODUCTS, groups=GROUPS):
     return {"format": 4, "generated": "2026-12-01T22:00:00Z", "history": {"d1": "2026-11-30", "d7": "2026-11-24", "d30": "2026-11-01"},
-            "groups": GROUPS, "rarities": RARITIES, "subtypes": SUBTYPES, "products": products}
+            "groups": groups, "rarities": RARITIES, "subtypes": SUBTYPES, "products": products}
 
 
-def site(products=PRODUCTS):
+def site(products=PRODUCTS, groups=GROUPS):
     """A copy of next/ with the made-up data, served on a free port. Returns (url, stop)."""
     root = tempfile.mkdtemp(prefix="cvn-")
     shutil.copytree(NEXT, os.path.join(root, "next"), ignore=shutil.ignore_patterns("data", "tests", "tools"))
     shutil.copy(os.path.join(NEXT, "..", "oauth.html"), root)   # (the website's Google sign-in page, shared)
-    catalog, prices = build_data.build(tcg_data(products))
+    catalog, prices = build_data.build(tcg_data(products, groups))
     build_data.write(os.path.join(root, "next", "data"), catalog, prices)
     handler = functools.partial(QuietHandler, directory=root)
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)

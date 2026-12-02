@@ -78,10 +78,10 @@ a{color:inherit}
   padding:calc(env(safe-area-inset-top) + 10px) 0 10px;min-height:56px}
 .top h1{margin:0;font:700 1.9rem/1 var(--cond);letter-spacing:-.005em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top .back{margin-left:-8px}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);
   background:var(--case);border-top:1px solid var(--hair);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--tab-h);border:0;background:none;
-  color:var(--ink-3);font:600 .78rem/1 var(--sans);text-decoration:none}
+  color:var(--ink-3);font:600 .74rem/1 var(--sans);text-decoration:none}
 .tab svg{width:24px;height:24px}
 .tab[aria-current="page"]{color:var(--ink)}
 .tab[aria-current="page"] svg{stroke-width:2.2}
@@ -260,3 +260,36 @@ a{color:inherit}
 .facts-4{grid-template-columns:1fr 1fr}
 @media (min-width:1000px){.facts-4{grid-template-columns:repeat(4,1fr)}}
 .chart-ends{display:flex;justify-content:space-between;margin-top:2px}
+
+/* sealed products in a card's place: the whole product, on white */
+.sleeve.sealed{background:#fff}
+.sleeve.sealed img{object-fit:contain;padding:6%}
+
+/* ---------- the market ---------- */
+.market-row{grid-template-columns:auto minmax(0,1fr) auto}
+.market-top{display:flex;align-items:center;gap:8px}
+.market-top .sleeve{width:30px;box-shadow:none}
+.market-top .num{min-width:58px;text-align:right}
+/* a set's sealed products: photo, what it is, its price */
+.packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pack{display:grid;align-content:start;gap:2px;padding:12px;border-radius:16px;background:var(--case);text-decoration:none;color:inherit}
+.pack-pic{position:relative;aspect-ratio:1;border-radius:10px;background:#fff;margin-bottom:8px;overflow:hidden;display:grid;place-items:center}
+.pack-pic img{width:100%;height:100%;object-fit:contain;padding:8%}
+.pack-pic .stand-in{position:static;color:#4F5563}
+.pack-name{font:700 1.1rem/1.15 var(--cond)}
+.pack-tag{font:500 .8rem/1.2 var(--semi);color:var(--ink-3);min-height:1.2em}
+.pack-price{font:800 1.5rem/1.1 var(--cond);margin-top:4px}
+/* a case: its boxes, stacked */
+.pack-case img{position:absolute;width:62%;height:62%;padding:0;left:calc(8% + var(--k) * 7%);top:calc(8% + var(--k) * 6%);filter:drop-shadow(0 2px 4px rgba(0,0,0,.18))}
+.pack-estimate .hint{font-size:.78rem}
+/* the chase cards, in order */
+.chase{list-style:none;margin:0;padding:0;display:grid;gap:2px;border-radius:16px;overflow:hidden}
+.chase-row{display:grid;grid-template-columns:2ch 52px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px;background:var(--case);text-decoration:none;color:inherit}
+.chase-n{font:800 1.35rem/1 var(--cond);color:var(--ink-3);text-align:right}
+.chase li:first-child .chase-n{color:var(--ink)}
+.chase-text{display:grid;gap:2px;min-width:0}
+.chase-text .row-title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.chase-price{display:block;font:800 1.2rem/1.1 var(--cond)}
+.chase .row-end{display:grid;justify-items:end;gap:2px}
+.have{color:var(--gain);font-weight:600}
+.market-top .stand-in{display:none}

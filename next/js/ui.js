@@ -54,7 +54,8 @@ export function Sleeve({p, size, qty, eager}) {
   const [tries, setTries] = useState(0);
   const foil = p ? foilOf(p.rarity) : "";
   const src = !p ? null : tries === 0 ? imgUrl(p, size) : tries === 1 && size === "big" ? imgUrl(p) : null;
-  return html`<div class=${"sleeve" + (foil ? " foil foil-" + foil : "")}>
+  const sealed = p && p.kind === "sealed";
+  return html`<div class=${"sleeve" + (sealed ? " sealed" : foil ? " foil foil-" + foil : "")}>
     ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="291" onError=${() => setTries(tries + (size === "big" ? 1 : 2))}/>` : null}
     ${p && !src ? html`<span class="stand-in">${cleanName(p.name)}<br/>${p.number}</span>` : null}
     ${qty > 1 ? html`<span class="qty-badge">×${qty}</span>` : null}
@@ -67,6 +68,7 @@ const ICONS = {
   sets: "M4 4.5h7v7H4zM13 4.5h7v7h-7zM4 13.5h7v7H4zM13 13.5h7v7h-7z",
   hunt: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5l-4.6-4.6M11 8v6M8 11h6",
   shop: "M4 8.5h16l-1.3 11a1.5 1.5 0 0 1-1.5 1.3H6.8a1.5 1.5 0 0 1-1.5-1.3zM8.5 8.5V7a3.5 3.5 0 0 1 7 0v1.5",
+  market: "M4 9.5l1.6-5h12.8l1.6 5M4 9.5h16M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12v8h13v-8M10 20v-4.5h4V20",
   plus: "M12 5v14M5 12h14",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8",
   back: "M15 5l-7 7 7 7",

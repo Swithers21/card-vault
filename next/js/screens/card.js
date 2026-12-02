@@ -13,7 +13,7 @@ export function CardScreen({id, item}) {
   const copies = db.items.filter(x => x.pid === id);
   const copy = copies.find(x => x.id === item) || copies[0] || null;
   const [ed, setEd] = useState(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false);   // (false, "mine" or "shop")
   const [editing, setEditing] = useState(null);
   const [others, setOthers] = useState([]);
   useEffect(() => { let live = true; setOthers([]); printings(id).then(l => live && setOthers(l.filter(x => x.id !== id))); return () => { live = false; }; }, [id]);
@@ -48,7 +48,8 @@ export function CardScreen({id, item}) {
         <${Spark} cls="chart" points=${[pr.d30, pr.d7, pr.d1, pr.m]} label="Price over the last month"/>
         <div class="chart-ends hint"><span>A month ago</span><span>Today</span></div>` : null}
         <div class="btn-row">
-          <button class="btn btn-ink" type="button" onClick=${() => setAdding(true)}><${Icon} name="plus"/>${copies.length ? "Add another" : "Add to collection"}</button>
+          <button class="btn btn-ink" type="button" onClick=${() => setAdding("mine")}><${Icon} name="plus"/>${copies.some(c => !c.stock) ? "Add another" : "Add to collection"}</button>
+          <button class="btn" type="button" onClick=${() => setAdding("shop")}>Add to shop stock</button>
           ${wanted ? html`<a class="btn" href="#/hunt">On your want list</a>`
             : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
           <a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>
@@ -64,7 +65,7 @@ export function CardScreen({id, item}) {
       <div class="cards" style="--cols:var(--add-cols,3)">${others.slice(0, 30).map(o => html`<a class="tile" key=${o.id} href=${"#/card/" + o.id}>
         <${Sleeve} p=${o} qty=${0}/>
         <div class="tile-meta"><div class="tile-name">${o.number || o.setCode}</div><div class="tile-sub">${shortRarity(o.rarity)}</div><div class="tile-price">${money(priceOf(o)?.m)}</div></div></a>`)}</div>` : null}
-    ${adding ? html`<${AddSheet} p=${p} onClose=${() => setAdding(false)}/>` : null}
+    ${adding ? html`<${AddSheet} p=${p} forShop=${adding === "shop"} onClose=${() => setAdding(false)}/>` : null}
     ${editing ? html`<${EditSheet} p=${p} c=${editing} onClose=${() => setEditing(null)}/>` : null}`;
 }
 

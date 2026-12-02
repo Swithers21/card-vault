@@ -37,7 +37,7 @@ async function load({known}) {
   try { v = await getJSON("version.json"); } catch (e) { v = known || null; }   // (offline: the last copy kept)
   if (!v) throw new Error("No card data yet");
   const [cat, pr] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices)]);
-  C = cat; SETS = null; EDS = pr.editions; HISTORY = pr.history || {}; GENERATED = pr.generated;
+  C = cat; SETS = null; MARKET = null; EDS = pr.editions; HISTORY = pr.history || {}; GENERATED = pr.generated;
   P = new Map();
   pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
   const c = C.cards, n = c.id.length;
@@ -138,8 +138,55 @@ function match({rows}) {
     return pick(rows2);
   });
 }
+// ---------- the market: each set's sealed products and chase cards ----------
+// what a printing sells for: its dearest edition's market price
+function topPrice(id) {
+  const raw = P.get(id);
+  let best = null;
+  if (raw) for (let i = 0; i + 6 <= raw.length; i += 6) if (raw[i + 1] != null && (best == null || raw[i + 1] > best)) best = raw[i + 1];
+  return best;
+}
+// a sealed product's kind, from its name: pack, box, case, or other (tuck box, tin, deck...)
+const sealedKind = name => /\bcase\b/i.test(name) ? "case" : /sleeved/i.test(name) ? "sleeved" : /booster box|\bdisplay\b/i.test(name) ? "box"
+  : /booster pack|\bpack\b/i.test(name) && !/mega pack|bundle|blister/i.test(name) ? "pack" : "other";
+let MARKET = null;
+// every set with something to show: {i, id, name, code, date, box, pack, case (each {id, m}), sealed (how many), top {id, m}}
+function market() {
+  if (MARKET) return MARKET;
+  const c = C.cards, out = C.sets.map((s, i) => ({i, id: s[0], name: s[1], code: s[2], date: s[3], box: null, pack: null, case: null, sealed: 0, top: null}));
+  // (of two boxes, the 1st Edition one; else the dearer)
+  const better = (cur, id, m, name) => {
+    const first = /1st/i.test(name);
+    if (!cur || (first && !cur.first)) return {id, m, first};
+    if (!first && cur.first) return cur;
+    return (m || 0) > (cur.m || 0) ? {id, m, first} : cur;
+  };
+  for (let r = 0; r < c.id.length; r++) {
+    const s = out[c.set[r]], kind = c.kind[r] & 3, id = c.id[r];
+    if (kind === 1) {
+      s.sealed++;
+      const name = C.names[c.name[r]], k = sealedKind(name), m = topPrice(id);
+      if (k === "box" || k === "pack" || k === "case") s[k] = better(s[k], id, m, name);
+    } else if (kind === 0) {
+      const m = topPrice(id);
+      if (m != null && (!s.top || m > s.top.m)) s.top = {id, m};
+    }
+  }
+  return (MARKET = out.filter(s => s.sealed || s.top));
+}
+// one set: its sealed products (packs, boxes, cases first) and its ten dearest cards
+function setMarket({i, n = 10}) {
+  const rows = bySet[i] || [], c = C.cards, order = {pack: 0, sleeved: 1, box: 2, case: 3, other: 4};
+  const sealed = rows.filter(r => (c.kind[r] & 3) === 1).map(r => Object.assign(product(r), {sealedKind: sealedKind(C.names[c.name[r]]), top: topPrice(c.id[r])}))
+    .sort((a, b) => order[a.sealedKind] - order[b.sealedKind] || /1st/i.test(b.name) - /1st/i.test(a.name) || (b.top || 0) - (a.top || 0));
+  const chase = rows.filter(r => (c.kind[r] & 3) === 0).map(r => [r, topPrice(c.id[r])]).filter(x => x[1] != null)
+    .sort((a, b) => b[1] - a[1]).slice(0, n).map(([r]) => product(r));
+  return {sealed, chase};
+}
 const handlers = {
   match,
+  market,
+  setMarket,
   load,
   sets,
   search,

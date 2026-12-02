@@ -50,6 +50,16 @@ let setsP = null;
 export const sets = () => setsP || (setsP = ready.then(() => info.ready ? ask("sets") : []));
 export async function setCards(i) { await ready; return info.ready ? keep(await ask("set", {i})) : []; }
 export async function printings(id) { await ready; return info.ready ? keep(await ask("printings", {id})) : []; }
+let marketP = null;
+export const market = () => marketP || (marketP = ready.then(() => info.ready ? ask("market") : []));
+export async function setMarket(i) { await ready; if (!info.ready) return {sealed: [], chase: []}; const r = await ask("setMarket", {i}); keep(r.sealed); keep(r.chase); return r; }
+// a printing's dearest edition (what a chase card or a box sells for)
+export function topPriceOf(p) {
+  if (!p || !p.prices) return null;
+  let best = null;
+  for (const e in p.prices) if (p.prices[e].m != null && (!best || p.prices[e].m > best.m)) best = Object.assign({ed: e}, p.prices[e]);
+  return best;
+}
 export async function matchRows(rows) { await ready; return info.ready ? ask("match", {rows}) : rows.map(() => null); }
 export async function named(ids) { await ready; return info.ready ? keep(await ask("named", {ids})) : []; }
 
