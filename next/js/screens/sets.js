@@ -3,8 +3,9 @@
 // What's missing is faded, with its price.
 import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, labelOf, toast, uid, fmtDate} from "../ui.js";
 import {db, useDb, put, remove} from "../store.js";
-import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo} from "../data.js";
+import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts} from "../data.js";
 import {back, go} from "../nav.js";
+import {arrange, moved, saveLayout, newPack, newGap, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
 const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
@@ -86,34 +87,69 @@ export function SetScreen({id}) {
   const owned = useMemo(() => ownedPids(store.items), [store.items]);
   const [show, setShow] = useState("all");
   const [adding, setAdding] = useState(false);
+  const [sheet, setSheet] = useState(null);          // "binder", "pack" (adding pack art) or "fit" (cutting it to fit)
+  const [arranging, setArranging] = useState(false);
+  const [picked, setPicked] = useState(null);        // the pocket being moved (its key)
+  const [undo, setUndo] = useState(null);
+  const layout = list && list.layout;
+  const slots = useMemo(() => arrange(cards, layout), [cards, layout]);
+  const prods = useProducts(slots.filter(s => s.pack).map(s => s.pack));
   if (!list) return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>Master set</h1></header><p class="hint">This checklist was removed.</p>`;
   const pr = cards ? progressOf(cards, owned) : null;
   const ex = cards && cards.extras, also = ex ? alsoIn(ex, list) : "";
-  const shown = !cards ? [] : show === "need" ? cards.filter(p => !owned.has(p.id)) : show === "have" ? cards.filter(p => owned.has(p.id)) : cards;
-  const pages = [];
-  for (let i = 0; i < shown.length; i += 9) pages.push(shown.slice(i, i + 9));
+  // (still need, have: just the cards, filling the pages in order)
+  const shown = show === "all" ? slots : slots.filter(x => x.card && (show === "need" ? !owned.has(x.card.id) : owned.has(x.card.id)));
+  const per = perOf(list), cols = colsOf(per), pages = [];
+  for (let i = 0; i < shown.length; i += per) pages.push(shown.slice(i, i + per));
   const stop = () => { toast("Stopped tracking " + list.name, remove("lists", list.id)); go("sets"); };
+  // arranging: tap a pocket, then the pocket it goes in
+  const keys = slots.map(x => x.key);
+  const commit = next => { const u = saveLayout(list, next); setUndo(() => u); };
+  const tap = slot => {
+    if (picked == null) { setPicked(slot.key); return; }
+    if (picked !== slot.key) commit(moved(keys, picked, slot.key));
+    setPicked(null);
+  };
+  const addFirst = k => { commit([k].concat(keys)); setPicked(k); setSheet(null); };
+  const endArranging = () => { setArranging(false); setPicked(null); setUndo(null); };
+  const pocket = slot => {
+    const have = slot.card && owned.has(slot.card.id), on = picked === slot.key;
+    const cls = "pocket" + (slot.card && !have ? " missing" : "") + (slot.pack ? " pocket-pack" : "") + (slot.gap ? " pocket-gap" : "") + (on ? " picked" : "");
+    const p = slot.card;
+    const inner = slot.gap ? html`<div class="sleeve"></div><div class="pocket-tag"><span>Empty pocket</span></div>`
+      : slot.pack ? html`<${PackArt} p=${prods.get(slot.pack) || null} fit=${list.fit && list.fit[slot.key]}/><div class="pocket-tag"><span>Pack art</span></div>`
+      : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "")} ${labelOf(p)}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
+    if (arranging) return html`<button type="button" class=${cls} key=${slot.key} aria-pressed=${on} aria-label=${pocketName(slot)} onClick=${() => tap(slot)}>${inner}</button>`;
+    if (slot.gap) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
+    return html`<a class=${cls} key=${slot.key} href=${"#/card/" + (slot.pack || p.id)}>${inner}</a>`;
+  };
   return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>${list.name}</h1>
+      <button class="icon-btn" type="button" aria-label="Binder layout" onClick=${() => setSheet("binder")}><${Icon} name="binder"/></button>
       <button class="icon-btn" type="button" aria-label="Add cards to this checklist" onClick=${() => setAdding(true)}><${Icon} name="plus"/></button></header>
     ${pr ? html`<section class="worth" style="grid-template-columns:minmax(0,1fr)">
       <div class="worth-value">${pr.have}<span style="font-size:.45em;font-weight:700;color:var(--ink-3)"> of ${pr.total}</span></div>
       <div class=${"bar" + (pr.total && pr.have === pr.total ? " done" : "")} style="height:10px;margin:6px 0 4px"><i style=${"width:" + (pr.total ? 100 * pr.have / pr.total : 0) + "%"}></i></div>
       <div class="worth-sub">${pr.have === pr.total && pr.total ? "Finished. Every card is in." : plural(pr.total - pr.have, "card") + " to go, about " + moneyBig(pr.toGo) + " at today's prices"}</div></section>` : html`<p class="hint">Laying out the binder…</p>`}
     <div class="seg" role="group" aria-label="Show" style="margin:0 0 18px">
-      ${[["all", "Every card"], ["need", "Still need"], ["have", "Have"]].map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${show === k} onClick=${() => setShow(k)}>${l}</button>`)}
+      ${[["all", "Every card"], ["need", "Still need"], ["have", "Have"]].map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${show === k} onClick=${() => { setShow(k); if (k !== "all") endArranging(); }}>${l}</button>`)}
       ${ex && ex.tokens ? html`<button type="button" class="chip" aria-pressed=${!!list.tokens} onClick=${() => put("lists", Object.assign({}, list, {tokens: !list.tokens}))}>Tokens</button>` : null}
       ${ex && ex.centers ? html`<button type="button" class="chip" aria-pressed=${list.centers !== false} onClick=${() => put("lists", Object.assign({}, list, {centers: list.centers === false}))}>Field centers</button>` : null}
     </div>
     ${also ? html`<p class="hint" style="margin:-8px 0 18px">${also}</p>` : null}
-    <div class="binder">${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
-      <div class="page-n">Page ${n + 1 + (show === "all" ? "" : "")}</div>
-      <div class="pockets">${pg.map(p => { const have = owned.has(p.id); return html`<a class=${"pocket" + (have ? "" : " missing")} key=${p.id} href=${"#/card/" + p.id}>
-        <${Sleeve} p=${p}/>
-        <div class="pocket-tag"><span>${p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "")} ${labelOf(p)}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div></a>`; })}</div>
+    <div class=${"binder" + (arranging ? " arranging" : "")} style=${"--cols:" + cols + ";--page-min:" + pageMinOf(per) + "px"}>${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
+      <div class="page-n">Page ${n + 1}</div>
+      <div class=${"pockets" + (cols >= 4 ? " dense" : "")}>${pg.map(pocket)}</div>
     </section>`)}</div>
     ${cards && !shown.length ? html`<p class="hint">${show === "need" ? "Nothing missing." : "None yet."}</p>` : null}
     <div class="btn-row" style="margin-top:28px"><button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
-    ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}`;
+    ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}
+    ${sheet === "binder" ? html`<${BinderSheet} list=${list} onClose=${() => setSheet(null)} onArrange=${() => { setShow("all"); setArranging(true); setSheet(null); }}/>` : null}
+    ${sheet === "pack" ? html`<${PackPicker} list=${list} onPick=${p => addFirst(newPack(p.id))} onClose=${() => setSheet(null)}/>` : null}
+    ${sheet === "fit" && picked != null && String(picked).startsWith("pack:") ? html`<${FitSheet} list=${list} slotKey=${picked} p=${prods.get(+String(picked).split(":")[1]) || null}
+      onClose=${() => { setSheet(null); setPicked(null); }}/>` : null}
+    ${arranging && !sheet ? html`<${ArrangeBar} picked=${picked == null ? null : slots.find(x => x.key === picked)} onAddPack=${() => setSheet("pack")} onAddGap=${() => addFirst(newGap())} onAdjust=${() => setSheet("fit")}
+      onRemove=${() => { commit(keys.filter(k => k !== picked)); setPicked(null); }} onLeave=${() => setPicked(null)}
+      onUndo=${undo ? () => { undo(); setUndo(null); setPicked(null); } : null} onDone=${endArranging}/>` : null}`;
 }
 
 // "Every card in every rarity, plus 1 promo, 5 tokens and 1 field center card": what's counted besides the cards

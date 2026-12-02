@@ -243,11 +243,34 @@ a{color:inherit}
 .toast button{border:0;background:none;color:inherit;font:700 .95rem/1 var(--sans);text-decoration:underline;padding:8px}
 @media (min-width:900px){.toast{bottom:24px;margin-left:44px}}
 
-/* the binder: pages of nine, side by side when there's room (an open binder on a wide screen) */
-.binder{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px 26px}
+/* the binder: pages of 4, 9, 12 or 16 (--cols across), side by side when there's room (an open binder on a wide screen) */
+.binder{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--page-min,300px)),1fr));gap:22px 26px}
 .page{content-visibility:auto;contain-intrinsic-size:auto 560px}
 .page-n{font:600 .8rem/1 var(--semi);color:var(--ink-3);margin:0 0 8px}
-.page .pockets{--cols:3}
+.pockets.dense{gap:8px}
+.pockets.dense .pocket-tag{flex-direction:column;gap:1px;font-size:.68rem}
+.pockets.dense .stand-in{font-size:.62rem;padding:6%}
+.pocket-gap .sleeve{background:transparent;box-shadow:none;outline:1.5px dashed var(--hair);outline-offset:-1.5px}
+.pocket-pack .pocket-tag{color:var(--ink-2)}
+/* arranging: the pocket being moved lifts; a bar says what to do */
+.binder.arranging{padding-bottom:110px}
+.binder.arranging .pocket{cursor:pointer;border-radius:10px}
+.binder.arranging .pocket:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.pocket.picked .sleeve{outline:3px solid var(--ink);outline-offset:2px;transform:translateY(-4px);box-shadow:var(--shadow)}
+.arrange-bar{position:fixed;z-index:15;left:50%;bottom:calc(var(--tab-h) + 12px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:min(640px,calc(100vw - 20px));display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;
+  padding:10px 10px 10px 16px;border-radius:14px;background:var(--ink);color:var(--on-ink);font:500 .95rem/1.3 var(--sans);box-shadow:var(--shadow)}
+.arrange-actions{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.arrange-bar button{border:0;background:none;color:inherit;font:700 .92rem/1 var(--sans);padding:10px 10px;border-radius:9px;min-height:40px}
+.arrange-bar .arrange-done{background:var(--on-ink);color:var(--ink)}
+@media (min-width:900px){.arrange-bar{bottom:20px;margin-left:44px}}
+.pack-pick{--cols:3}
+/* pack art cut to fill its pocket (binder.js packCrop places the photo) */
+.sleeve.pack-art{background:#fff}
+.sleeve.pack-art img{position:absolute;max-width:none;object-fit:fill}
+.fit-sheet{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:start}
+.fit-sheet input[type=range]{width:100%;accent-color:var(--ink)}
+@media (max-width:420px){.fit-sheet{grid-template-columns:110px minmax(0,1fr);gap:14px}}
 
 /* a deal's verdict */
 .verdict{margin:0 0 16px;padding:12px 14px;border-radius:12px;font:600 1rem/1.35 var(--sans);background:var(--case-2)}
