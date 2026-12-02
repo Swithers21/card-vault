@@ -1,0 +1,155 @@
+// Pieces every screen uses: the html`` template tag, icons, money and dates, card pictures and foils.
+import {h, render, Fragment} from "../vendor/preact.js";
+import {useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect} from "../vendor/hooks.js";
+import htm from "../vendor/htm.js";
+
+export const html = htm.bind(h);
+export {h, render, Fragment, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect};
+
+// ---------- money and numbers ----------
+const usd0 = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 0});
+const usd2 = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+export const money = v => v == null || !isFinite(v) ? "–" : usd2.format(v);
+// (big totals without cents, once they're big)
+export const moneyBig = v => v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1000 ? usd0.format(v) : usd2.format(v);
+export const signed = v => v == null || !isFinite(v) ? "" : (v > 0 ? "+" : v < 0 ? "−" : "") + usd2.format(Math.abs(v));
+export const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"));
+export const round2 = v => Math.round(v * 100) / 100;
+export const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+export const fmtDate = iso => { const d = new Date(String(iso).length === 10 ? iso + "T12:00:00" : iso); return isNaN(d) ? "" : d.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}); };
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+// ---------- cards ----------
+// TCGplayer's names often carry the rarity, "Dark Magician (Quarter Century Secret Rare)": shown without it
+const RARITY_WORDS = /\s*\((?:[^()]*\b(?:rare|common|parallel|starfoil|shatterfoil|mosaic|duel terminal|short print|platinum|prismatic|starlight|ghost|collector's|ultimate|gold|secret|ultra|super)\b[^()]*)\)/gi;
+export const cleanName = name => String(name || "").replace(RARITY_WORDS, "").replace(/\s{2,}/g, " ").trim();
+// which foil a rarity gets: rainbow (secrets and up), gold (ultras), silver (supers), none
+export function foilOf(rarity) {
+  const r = String(rarity || "").toLowerCase();
+  if (/secret|starlight|ghost|collector|ultimate|prismatic|platinum|starfoil|shatterfoil|mosaic|quarter century/.test(r)) return "rainbow";
+  if (/ultra|gold/.test(r)) return "gold";
+  if (/super|parallel/.test(r)) return "silver";
+  return "";
+}
+// short rarity words for small spaces
+const SHORT = [[/quarter century secret/i, "QCSR"], [/starlight/i, "Starlight"], [/prismatic secret/i, "Prismatic"], [/platinum secret/i, "Plat. Secret"],
+  [/ultimate/i, "Ultimate"], [/ghost/i, "Ghost"], [/collector/i, "Collector's"], [/secret/i, "Secret"], [/ultra/i, "Ultra"], [/super/i, "Super"],
+  [/gold/i, "Gold"], [/short print/i, "Short Print"], [/^rare$/i, "Rare"], [/common/i, "Common"]];
+export const shortRarity = r => { for (const [re, s] of SHORT) if (re.test(r || "")) return s; return r || ""; };
+// a card's picture: TCGplayer's, or the stand-in the nightly job made (no photo yet). A development copy can point
+// pictures somewhere else (localStorage cvn.img, "{id}" and "{size}" in it).
+let IMG = null;
+try { IMG = localStorage.getItem("cvn.img"); } catch (e) { /* (storage off) */ }
+export function imgUrl(p, size) {
+  const s = size === "big" ? "in_1000x1000" : "200w";
+  if (IMG) return IMG.replace("{id}", p.id).replace("{size}", s);
+  if (p.noPhoto) return "../card-images/" + p.id + ".jpg";
+  return "https://tcgplayer-cdn.tcgplayer.com/product/" + p.id + "_" + s + ".jpg";
+}
+export const tcgplayerUrl = p => "https://www.tcgplayer.com/product/" + p.id;
+
+// A card in its sleeve, with its foil. p: a product from data.js
+export function Sleeve({p, size, qty, eager}) {
+  // (a big picture TCGplayer doesn't have: its small one; no picture at all: the card's name and code)
+  const [tries, setTries] = useState(0);
+  const foil = p ? foilOf(p.rarity) : "";
+  const src = !p ? null : tries === 0 ? imgUrl(p, size) : tries === 1 && size === "big" ? imgUrl(p) : null;
+  return html`<div class=${"sleeve" + (foil ? " foil foil-" + foil : "")}>
+    ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="291" onError=${() => setTries(tries + (size === "big" ? 1 : 2))}/>` : null}
+    ${p && !src ? html`<span class="stand-in">${cleanName(p.name)}<br/>${p.number}</span>` : null}
+    ${qty > 1 ? html`<span class="qty-badge">×${qty}</span>` : null}
+  </div>`;
+}
+
+// ---------- icons (24px, drawn with lines) ----------
+const ICONS = {
+  cards: "M7 3.5h8.5a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM18.5 6.5l1.2.4a1.5 1.5 0 0 1 .9 1.9l-3.6 10.6",
+  sets: "M4 4.5h7v7H4zM13 4.5h7v7h-7zM4 13.5h7v7H4zM13 13.5h7v7h-7z",
+  hunt: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5l-4.6-4.6M11 8v6M8 11h6",
+  shop: "M4 8.5h16l-1.3 11a1.5 1.5 0 0 1-1.5 1.3H6.8a1.5 1.5 0 0 1-1.5-1.3zM8.5 8.5V7a3.5 3.5 0 0 1 7 0v1.5",
+  plus: "M12 5v14M5 12h14",
+  search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8",
+  back: "M15 5l-7 7 7 7",
+  close: "M6 6l12 12M18 6L6 18",
+  gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-2 1.2l-.3 2h-4l-.3-2a7 7 0 0 1-2-1.2l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-2.4L3 10.3l2-3.4 1.9.7a7 7 0 0 1 2-1.2l.3-2h4l.3 2a7 7 0 0 1 2 1.2l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 2.4z",
+  link: "M10 14l4-4M8.5 11.5L6 14a3 3 0 0 0 4 4l2.5-2.5M15.5 12.5L18 10a3 3 0 0 0-4-4l-2.5 2.5",
+  trash: "M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13",
+  binder: "M6 3.5h12v17H6zM6 8h12M6 12.5h12M6 17h12M10 3.5v17M14 3.5v17",
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"
+};
+export const Icon = ({name, label}) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+  aria-hidden=${label ? null : "true"} role=${label ? "img" : null} aria-label=${label || null}><path d=${ICONS[name]}/></svg>`;
+
+// a small line chart of values over time (the collection, a card's price)
+export function Spark({points, cls, label}) {
+  const vals = points.filter(v => v != null);
+  if (vals.length < 2) return null;
+  const min = Math.min(...vals), max = Math.max(...vals), w = 120, hh = 52, n = points.length - 1;
+  const y = v => max === min ? hh / 2 : 4 + (hh - 8) * (1 - (v - min) / (max - min));
+  const d = points.map((v, i) => v == null ? null : (i ? "L" : "M") + (i * w / n).toFixed(1) + " " + y(v).toFixed(1)).filter(Boolean).join(" ").replace(/^L/, "M");
+  return html`<svg class=${cls || "spark"} viewBox=${"0 0 " + w + " " + hh} preserveAspectRatio="none" role="img" aria-label=${label}>
+    <path d=${d} fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+
+// ---------- a passing message ----------
+let toastSet = null;
+export function Toasts() {
+  const [t, setT] = useState(null);
+  toastSet = setT;
+  useEffect(() => { if (!t) return; const k = setTimeout(() => setT(null), t.undo ? 6000 : 3200); return () => clearTimeout(k); }, [t]);
+  if (!t) return null;
+  return html`<div class="toast" role="status">${t.text}${t.undo ? html`<button type="button" onClick=${() => { t.undo(); setT(null); }}>Undo</button>` : null}</div>`;
+}
+export const toast = (text, undo) => toastSet && toastSet({text, undo, k: Math.random()});
+
+// the number of card columns that fit a width
+export const colsFor = (w, min) => Math.max(2, Math.floor((w + 12) / ((min || 100) + 12)));
+export function useWidth(ref) {
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const ro = new ResizeObserver(e => setW(Math.round(e[0].contentRect.width)));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  return w;
+}
+
+// A grid of many cards that only draws the rows on screen (a big collection stays quick on a phone).
+// items: what to show; renderItem(item): one tile; min: the narrowest a tile may be
+export function CardGrid({items, renderItem, min, keyOf}) {
+  const ref = useRef(null);
+  const w = useWidth(ref);
+  const cols = w ? colsFor(w, min) : 3;
+  const [rowH, setRowH] = useState(0);
+  const [win, setWin] = useState([0, 12]);
+  const rows = Math.ceil(items.length / cols);
+  const big = items.length > 90;
+  // (how tall a row is: measured from the first one)
+  useLayoutEffect(() => {
+    if (!ref.current || !w) return;
+    const first = ref.current.querySelector(".tile, .pocket");
+    if (first) { const h = first.getBoundingClientRect().height + parseFloat(getComputedStyle(ref.current).rowGap || 0); if (h && Math.abs(h - rowH) > 1) setRowH(h); }
+  }, [w, cols, items.length ? keyOf(items[0]) : ""]);
+  useEffect(() => {
+    if (!big || !rowH) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      if (!ref.current) return;
+      const top = ref.current.getBoundingClientRect().top, vh = window.innerHeight;
+      const a = Math.max(0, Math.floor(-top / rowH) - 3), b = Math.min(rows, Math.ceil((vh - top) / rowH) + 3);
+      setWin(old => old[0] === a && old[1] === b ? old : [a, b]);
+    };
+    const on = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    addEventListener("scroll", on, {passive: true});
+    addEventListener("resize", on);
+    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); cancelAnimationFrame(raf); };
+  }, [big, rowH, rows, cols]);
+  const [a, b] = big && rowH ? win : [0, rows];
+  const shown = items.slice(a * cols, b * cols);
+  return html`<div ref=${ref} class="cards" style=${"--cols:" + cols + (big && rowH ? ";padding-top:" + (a * rowH) + "px;padding-bottom:" + Math.max(0, (rows - b) * rowH) + "px" : "")}>
+    ${shown.map(it => html`<${Fragment} key=${keyOf(it)}>${renderItem(it)}</${Fragment}>`)}
+  </div>`;
+}

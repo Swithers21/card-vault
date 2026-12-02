@@ -1,0 +1,84 @@
+// The card data, asked of the background helper (worker.js). Products come back as
+// {id, set, setId, setName, setCode, setDate, name, number, rarity, kind: card|sealed|token, noPhoto, prices: {edition: {m, low, d1, d7, d30}}}
+import {useState, useEffect} from "./ui.js";
+
+const worker = new Worker(new URL("./worker.js", import.meta.url), {type: "module"});
+let seq = 0;
+const waiting = new Map();
+worker.onmessage = e => {
+  const {id, result, error} = e.data, w = waiting.get(id);
+  if (!w) return;
+  waiting.delete(id);
+  if (error) w.reject(new Error(error)); else w.resolve(result);
+};
+const ask = (type, args) => new Promise((resolve, reject) => { const id = ++seq; waiting.set(id, {resolve, reject}); worker.postMessage({id, type, args}); });
+
+const cache = new Map();
+const keep = list => { for (const p of list) if (p) cache.set(p.id, p); return list; };
+export let info = {ready: false, error: null};
+let infoVersion = 0;
+const subs = new Set();
+export const ready = (async () => {
+  let known = null;
+  try { known = JSON.parse(localStorage.getItem("cvn.dataVersion") || "null"); } catch (e) { /* (none) */ }
+  try {
+    const r = await ask("load", {known});
+    try { localStorage.setItem("cvn.dataVersion", JSON.stringify(r.version)); } catch (e) { /* (storage off) */ }
+    info = Object.assign({ready: true, error: null}, r);
+  } catch (e) {
+    info = {ready: false, error: e.message};
+  }
+  infoVersion++;
+  subs.forEach(f => f());
+  return info;
+})();
+export function useDataInfo() {
+  const [, force] = useState(0);
+  const seen = infoVersion;   // (loaded between drawing and listening: drawn again)
+  useEffect(() => { const f = () => force(v => v + 1); subs.add(f); if (infoVersion !== seen) f(); return () => subs.delete(f); }, []);
+  return info;
+}
+
+export const productNow = id => cache.get(id);
+export async function products(ids) {
+  const need = [...new Set(ids)].filter(id => !cache.has(id));
+  if (need.length) { await ready; if (info.ready) keep(await ask("products", {ids: need})); }
+  return ids.map(id => cache.get(id) || null);
+}
+export async function search(q, opts) { await ready; if (!info.ready) return {sets: [], items: []}; const r = await ask("search", Object.assign({q}, opts)); keep(r.items); return r; }
+let setsP = null;
+export const sets = () => setsP || (setsP = ready.then(() => info.ready ? ask("sets") : []));
+export async function setCards(i) { await ready; return info.ready ? keep(await ask("set", {i})) : []; }
+export async function printings(id) { await ready; return info.ready ? keep(await ask("printings", {id})) : []; }
+export async function named(ids) { await ready; return info.ready ? keep(await ask("named", {ids})) : []; }
+
+// The products for these ids, once they're here: a Map, empty until then
+export function useProducts(ids) {
+  const key = ids.join(",");
+  const [, force] = useState(0);
+  useEffect(() => {
+    if (ids.every(id => cache.has(id))) return;
+    let live = true;
+    products(ids).then(() => live && force(v => v + 1));
+    return () => { live = false; };
+  }, [key]);
+  return cache;
+}
+
+// What a copy is worth: its edition's market price, else the first edition TCGplayer has a price for
+const ED_ORDER = ["1st Edition", "Limited", "Unlimited", "Normal"];
+export function priceOf(p, ed) {
+  if (!p || !p.prices) return null;
+  if (ed && p.prices[ed] && p.prices[ed].m != null) return Object.assign({ed}, p.prices[ed]);
+  for (const e of ED_ORDER.concat(Object.keys(p.prices))) if (p.prices[e] && p.prices[e].m != null) return Object.assign({ed: e}, p.prices[e]);
+  return null;
+}
+export const editionsOf = p => p && p.prices ? Object.keys(p.prices).sort((a, b) => (ED_ORDER.indexOf(a) + 1 || 9) - (ED_ORDER.indexOf(b) + 1 || 9)) : [];
+// played copies are worth less than near mint ones (TCGplayer's market price is for near mint)
+export const CONDITIONS = [["NM", "Near Mint", 1], ["LP", "Lightly Played", .85], ["MP", "Moderately Played", .7], ["HP", "Heavily Played", .5], ["DMG", "Damaged", .3]];
+export const condFactor = c => (CONDITIONS.find(x => x[0] === c) || CONDITIONS[0])[2];
+export const condName = c => (CONDITIONS.find(x => x[0] === c) || CONDITIONS[0])[1];
+export function copyValue(item, p) {
+  const pr = priceOf(p, item.ed);
+  return pr ? pr.m * condFactor(item.cond) : null;
+}

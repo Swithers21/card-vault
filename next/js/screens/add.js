@@ -1,0 +1,85 @@
+// Adding cards: find a printing by its name or the code under its picture (CORI-EN001), then say which edition,
+// what condition, how many and where they're kept. The search stays put, so a run of cards goes in quickly.
+import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, shortRarity, toast, uid, round2, plural} from "../ui.js";
+import {db, useDb, put, setSetting} from "../store.js";
+import {search, priceOf, editionsOf, CONDITIONS, useDataInfo} from "../data.js";
+import {back} from "../nav.js";
+
+export function AddScreen({q}) {
+  const [text, setText] = useState(q.get("q") || "");
+  const [res, setRes] = useState({sets: [], items: []});
+  const [busy, setBusy] = useState(false);
+  const [pick, setPick] = useState(null);
+  const info = useDataInfo();
+  const forShop = q.get("to") === "shop";
+  useEffect(() => {
+    const t = text.trim();
+    if (!t) { setRes({sets: [], items: []}); return; }
+    let live = true;
+    setBusy(true);
+    const k = setTimeout(() => search(t, {limit: 48}).then(r => { if (live) { setRes(r); setBusy(false); } }), 120);
+    return () => { live = false; clearTimeout(k); };
+  }, [text, info.ready]);
+  return html`
+    <header class="top"><button class="icon-btn back" type="button" onClick=${() => back(forShop ? "shop" : "cards")} aria-label="Back"><${Icon} name="back"/></button>
+      <h1>${forShop ? "Add to shop stock" : "Add cards"}</h1></header>
+    <div class="search" style="margin:4px 0 18px"><${Icon} name="search"/>
+      <input class="input" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus
+        placeholder="Card name or code, like CORI-EN001" aria-label="Card name or code" value=${text} onInput=${e => setText(e.target.value)}/></div>
+    ${!info.ready ? html`<p class="hint">${info.error ? "The card list couldn't load (" + info.error + "). Check the connection and reopen Card Vault." : "Loading the card list…"}</p>` : null}
+    ${res.sets.length ? html`<div class="seg" style="margin:0 0 16px">${res.sets.map(s => html`<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href=${"#/new-set/set?code=" + encodeURIComponent(s.code) + "&id=" + s.id}>${s.code}: ${s.name}</a>`)}</div>` : null}
+    ${text.trim() && !busy && info.ready && !res.items.length ? html`<p class="hint">Nothing matches “${text.trim()}”. Try fewer words, or the code under the card's picture.</p>` : null}
+    <div class="cards" style="--cols:var(--add-cols,3)">
+      ${res.items.map(p => html`<button type="button" class="tile" key=${p.id} onClick=${() => setPick(p)}>
+        <${Sleeve} p=${p}/>
+        <div class="tile-meta"><div class="tile-name">${cleanName(p.name)}</div>
+          <div class="tile-sub">${(p.number || p.setCode) + " · " + (p.kind === "card" ? shortRarity(p.rarity) : p.kind === "token" ? "Token" : "Sealed")}</div><div class="tile-price">${money(priceOf(p)?.m)}</div></div></button>`)}
+    </div>
+    ${pick ? html`<${AddSheet} p=${pick} forShop=${forShop} onClose=${() => setPick(null)}/>` : null}`;
+}
+
+// how many, which edition, what condition, where: then into the collection (or the shop's stock)
+export function AddSheet({p, forShop, onClose}) {
+  const store = useDb();
+  const last = store.settings.lastAdd || {};
+  const eds = editionsOf(p);
+  const [ed, setEd] = useState(eds.includes(last.ed) ? last.ed : eds[0] || "");
+  const [cond, setCond] = useState(last.cond || "NM");
+  const [qty, setQty] = useState(1);
+  const [paid, setPaid] = useState("");
+  const [place, setPlace] = useState(forShop ? (last.shopPlace || "") : (last.place || ""));
+  const places = [...new Set(store.items.map(x => x.place).filter(Boolean))].sort();
+  const pr = priceOf(p, ed);
+  const ref = useRef(null);
+  useEffect(() => { const k = e => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  const add = () => {
+    const each = paid === "" ? null : round2(Math.max(0, +paid));
+    const same = store.items.find(x => x.pid === p.id && x.ed === ed && x.cond === cond && (x.place || "") === place.trim() && !!x.stock === !!forShop && x.paid === each);
+    const rec = same ? Object.assign({}, same, {qty: same.qty + qty})
+      : {id: uid(), pid: p.id, ed, cond, qty, paid: each, place: place.trim(), stock: !!forShop, note: "", added: new Date().toISOString()};
+    const undo = put("items", rec);
+    setSetting("lastAdd", Object.assign({}, last, {ed, cond}, forShop ? {shopPlace: place.trim()} : {place: place.trim()}));
+    toast("Added " + cleanName(p.name) + (qty > 1 ? " ×" + qty : "") + (forShop ? " to the shop" : ""), undo);
+    onClose();
+  };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="addTitle" ref=${ref}>
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="addTitle">${cleanName(p.name)}</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center;margin-bottom:18px">
+        <${Sleeve} p=${p} eager/>
+        <div><div class="num" style="font-size:1rem">${p.number || p.setCode}</div><div class="hint">${p.rarity || (p.kind === "sealed" ? "Sealed" : "")} · ${p.setName}</div>
+          <div style="font:800 1.8rem/1 var(--cond);margin-top:8px" class="num">${money(pr && pr.m)}</div><div class="hint">${pr ? "Market price, " + pr.ed : "No TCGplayer price yet"}</div></div>
+      </div>
+      ${eds.length > 1 ? html`<div class="field"><span>Edition</span><div class="seg">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>` : null}
+      ${p.kind !== "sealed" ? html`<div class="field"><span>Condition</span><div class="seg">${CONDITIONS.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${cond === k} onClick=${() => setCond(k)} title=${l}>${k}</button>`)}</div></div>` : null}
+      <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:end">
+        <div class="field"><span>How many</span><div class="stepper"><button type="button" aria-label="One fewer" onClick=${() => setQty(Math.max(1, qty - 1))}>−</button><output aria-live="polite">${qty}</output><button type="button" aria-label="One more" onClick=${() => setQty(qty + 1)}>+</button></div></div>
+        <label class="field"><span>Paid each (optional)</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
+      </div>
+      <label class="field"><span>${forShop ? "Where it's kept (optional)" : "Where it's kept, like a binder (optional)"}</span>
+        <input class="input" list="places" value=${place} onInput=${e => setPlace(e.target.value)} placeholder=${forShop ? "Shop box" : "CORI binder"}/>
+        <datalist id="places">${places.map(x => html`<option value=${x}/>`)}</datalist></label>
+      <button class="btn btn-ink btn-block" type="button" onClick=${add}>${forShop ? "Add to shop stock" : "Add to collection"}${qty > 1 ? " (" + qty + ")" : ""}</button>
+    </div>`;
+}

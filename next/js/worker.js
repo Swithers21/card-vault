@@ -1,0 +1,122 @@
+// Card Vault's card data, in the background: every Yu-Gi-Oh! printing TCGplayer sells and today's prices (made each
+// night by next/tools/build_data.py). Reading and searching ~50,000 printings happens here, so the screen never waits.
+// Asked by data.js: {id, type, args} -> {id, result} or {id, error}.
+
+let C = null;            // the catalog (columns), once loaded
+let P = new Map();       // product id -> its prices
+let EDS = [], HISTORY = {}, GENERATED = null;
+let byId = new Map();    // product id -> row
+let bySet = [];          // set -> rows, in card-number order
+let byNum = new Map();   // "cori:1" -> rows
+let names = [];          // lowercased names, for searching
+let byName = [];         // name -> rows
+let setCodes = new Map();
+
+const KIND = ["card", "sealed", "token"];
+// a card's name without the rarity TCGplayer adds to it, "Dark Magician (Quarter Century Secret Rare)": a card's
+// printings in every rarity group under one name (the same words as ui.js's cleanName)
+const RARITY_WORDS = /\s*\((?:[^()]*\b(?:rare|common|parallel|starfoil|shatterfoil|mosaic|duel terminal|short print|platinum|prismatic|starlight|ghost|collector's|ultimate|gold|secret|ultra|super)\b[^()]*)\)/gi;
+const clean = name => String(name || "").replace(RARITY_WORDS, "").replace(/\s{2,}/g, " ").trim();
+let groupOf = [];        // name -> its group (the same card, any rarity)
+const base = new URL("../data/", self.location.href);
+
+async function getJSON(name, v) {
+  const r = await fetch(new URL(name + (v ? "?v=" + v : ""), base), {cache: v ? "force-cache" : "no-store"});
+  if (!r.ok) throw new Error(name + ": " + r.status);
+  return r.json();
+}
+const numKey = (num) => {
+  const m = /^([A-Z0-9]+)-[A-Z]{0,2}?(\d+)([A-Z]?)$/i.exec(String(num || "").trim());
+  return m ? m[1].toLowerCase() + ":" + (+m[2]) + m[3].toLowerCase() : "";
+};
+
+async function load({known}) {
+  let v = null;
+  try { v = await getJSON("version.json"); } catch (e) { v = known || null; }   // (offline: the last copy kept)
+  if (!v) throw new Error("No card data yet");
+  const [cat, pr] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices)]);
+  C = cat; SETS = null; EDS = pr.editions; HISTORY = pr.history || {}; GENERATED = pr.generated;
+  P = new Map();
+  pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
+  const c = C.cards, n = c.id.length;
+  // (names grouped by the card: the same name once its rarity is taken off)
+  const groups = new Map(), cleanNames = [];
+  groupOf = C.names.map(nm => { const k = clean(nm).toLowerCase(); if (!groups.has(k)) { groups.set(k, cleanNames.length); cleanNames.push(k); } return groups.get(k); });
+  byId = new Map(); bySet = C.sets.map(() => []); byNum = new Map(); byName = cleanNames.map(() => []);
+  for (let r = 0; r < n; r++) {
+    byId.set(c.id[r], r);
+    bySet[c.set[r]].push(r);
+    byName[groupOf[c.name[r]]].push(r);
+    const k = numKey(c.num[r]);
+    if (k) { const l = byNum.get(k); if (l) l.push(r); else byNum.set(k, [r]); }
+  }
+  // (a set's cards in number order; within a number, the commoner rarity first; sealed products last)
+  for (const rows of bySet) rows.sort((a, b) => ((c.kind[a] & 3) !== 0) - ((c.kind[b] & 3) !== 0) || cmpNum(c.num[a], c.num[b]) || c.rar[a] - c.rar[b]);
+  names = cleanNames.map(s => s.replace(/[^a-z0-9 ]+/g, " "));
+  setCodes = new Map(C.sets.map((s, i) => [String(s[2] || "").toLowerCase(), i]));
+  return {version: v, generated: GENERATED, history: HISTORY, sets: C.sets.length, printings: n};
+}
+function cmpNum(a, b) {
+  const x = /(\d+)\D*$/.exec(a || ""), y = /(\d+)\D*$/.exec(b || "");
+  if (x && y && +x[1] !== +y[1]) return +x[1] - +y[1];
+  return String(a).localeCompare(String(b));
+}
+function product(r) {
+  const c = C.cards, id = c.id[r], s = C.sets[c.set[r]], k = c.kind[r];
+  const prices = {}, raw = P.get(id);
+  if (raw) for (let i = 0; i + 6 <= raw.length; i += 6) prices[EDS[raw[i]]] = {m: raw[i + 1], low: raw[i + 2], d1: raw[i + 3], d7: raw[i + 4], d30: raw[i + 5]};
+  return {id, set: c.set[r], setId: s[0], setName: s[1], setCode: s[2], setDate: s[3], name: C.names[c.name[r]], number: c.num[r],
+    rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], noPhoto: !!(k & 4), prices};
+}
+let SETS = null;
+function sets() {
+  return SETS || (SETS = C.sets.map((s, i) => ({i, id: s[0], name: s[1], code: s[2], date: s[3], cards: s[4], sealed: s[5]})));
+}
+function search({q, limit = 80, cards = false}) {
+  q = String(q || "").trim().toLowerCase();
+  if (!q) return {sets: [], items: []};
+  const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1)) { seen.add(r); out.push(r); } };
+  // a card number: "CORI-EN001", "cori001", "cori 1"
+  const m = /^([a-z0-9]{2,5})[\s-]*(?:[a-z]{2})?\s*(\d{1,3})([a-z]?)$/.exec(q);
+  if (m) (byNum.get(m[1] + ":" + (+m[2]) + m[3]) || []).forEach(add);
+  // a set code: its sets
+  const matchSets = [];
+  for (const [code, i] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) matchSets.push(i);
+  // names: every word somewhere in the name; starting with what's typed first
+  const words = q.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length) {
+    const hits = [];
+    for (let i = 0; i < names.length; i++) {
+      const nm = names[i];
+      if (!words.every(w => nm.includes(w))) continue;
+      const rank = nm.startsWith(q) ? 0 : (" " + nm).includes(" " + words[0]) ? 1 : 2;
+      hits.push([rank, nm.length, i]);
+    }
+    hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, , i] of hits) {
+      // (newest printings first: sets are kept newest first)
+      byName[i].slice().sort((a, b) => C.cards.set[a] - C.cards.set[b]).forEach(add);
+      if (out.length >= limit * 3) break;
+    }
+  }
+  return {sets: matchSets.slice(0, 6).map(i => sets()[i]), items: out.slice(0, limit).map(product)};
+}
+const handlers = {
+  load,
+  sets,
+  search,
+  products: ({ids}) => ids.map(id => byId.has(id) ? product(byId.get(id)) : null),
+  set: ({i}) => (bySet[i] || []).map(product),
+  printings: ({id}) => { const r = byId.get(id); return r == null ? [] : byName[groupOf[C.cards.name[r]]].map(product); },
+  // all printings of these card names (a checklist of a card in every rarity, the chibi cards say)
+  named: ({ids}) => { const out = new Set(); for (const id of ids) { const r = byId.get(id); if (r != null) byName[groupOf[C.cards.name[r]]].forEach(x => out.add(x)); } return [...out].map(product); }
+};
+self.onmessage = async e => {
+  const {id, type, args} = e.data;
+  try {
+    if (type !== "load" && !C) throw new Error("not loaded");
+    self.postMessage({id, result: await handlers[type](args || {})});
+  } catch (err) {
+    self.postMessage({id, error: String(err && err.message || err)});
+  }
+};
