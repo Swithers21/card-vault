@@ -35,9 +35,13 @@ async function getJSON(name, v) {
   if (!r.ok) throw new Error(name + ": " + r.status);
   return r.json();
 }
+// a card number's key: "CORI-EN001" -> "cori:1"; letters after the region code are part of it, "BETB-ENSP1" (a
+// Premiere promo) -> "betb:sp1", "SS02-ENA01" -> "ss02:a1"
 const numKey = (num) => {
-  const m = /^([A-Z0-9]+)-[A-Z]{0,2}?(\d+)([A-Z]?)$/i.exec(String(num || "").trim());
-  return m ? m[1].toLowerCase() + ":" + (+m[2]) + m[3].toLowerCase() : "";
+  const m = /^([A-Z0-9]+)-([A-Z]*?)(\d+)([A-Z]?)$/i.exec(String(num || "").trim());
+  if (!m) return "";
+  const letters = m[2].toLowerCase();
+  return m[1].toLowerCase() + ":" + (letters.length > 2 ? letters.slice(2) : "") + (+m[3]) + m[4].toLowerCase();
 };
 
 async function load({known}) {
@@ -110,20 +114,25 @@ function search({q, limit = 80, cards = false}) {
   q = String(q || "").trim().toLowerCase();
   if (!q) return {sets: [], items: []};
   const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1)) { seen.add(r); out.push(r); } };
-  // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001" (every way of splitting the set's code from the
-  // card's number is tried: set codes can end in digits, like RA03)
+  // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001", "BETB-ENSP1", "betb sp1" (every way of splitting
+  // the set's code from the card's number is tried: set codes can end in digits, like RA03)
   const flat = q.replace(/\s+/g, " ");
   for (let k = 2; k <= Math.min(5, flat.length - 1); k++) {
     const code = flat.slice(0, k);
     if (!/^[a-z0-9]+$/.test(code)) break;
-    const m = /^[\s-]*(?:[a-z]{2})?\s*(\d{1,3})([a-z]?)$/.exec(flat.slice(k));
-    if (m) (byNum.get(code + ":" + (+m[1]) + m[2]) || []).forEach(add);
+    const m = /^[\s-]*([a-z]*)\s*(\d{1,3})([a-z]?)$/.exec(flat.slice(k));
+    if (!m) continue;
+    // (the letters before the number: a region, "en"; a section, "sp"; or both, "ensp")
+    const L = m[1], tail = (+m[2]) + m[3];
+    for (const sec of L.length > 2 ? [L.slice(2), L] : L ? [L, ""] : [""]) (byNum.get(code + ":" + sec + tail) || []).forEach(add);
   }
   // a set code: its sets
   const matchSets = [];
   for (const [code, i] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) matchSets.push(i);
   // names: every word somewhere in the name; starting with what's typed first
-  const words = q.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  // ("card" left out: a field center card is a "Field Center Token" on TCGplayer)
+  let words = q.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  if (words.some(w => w !== "card" && w !== "cards")) words = words.filter(w => w !== "card" && w !== "cards");
   if (words.length) {
     const hits = [];
     for (let i = 0; i < names.length; i++) {

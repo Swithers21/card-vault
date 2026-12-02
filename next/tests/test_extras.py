@@ -141,6 +141,22 @@ class MasterSetExtras(unittest.TestCase):
         page.wait_for_selector(".cards .tile")
         self.assertIn("TKN5-EN052 · Token", page.inner_text(".cards"))
 
+    def test_finding_promos_by_code_and_field_centers_as_cards(self):
+        page = self.open()
+        find = lambda q: page.evaluate("async q => (await window.cvn.data.search(q, {limit: 48, cards: true})).items.map(p => p.id)", q)
+        for q in ("BETB-ENSP1", "betbensp1", "betb ensp1"):
+            self.assertEqual(find(q), [102], q)
+        self.assertEqual(find("STBL-ENSP1"), [400])
+        self.assertEqual(find("CORI-ENSP1"), [201])
+        self.assertEqual(sorted(find("BETB-EN036")), [100, 101])                          # (as before)
+        self.assertEqual(find("field center card red-eyes"), [150])
+        self.assertEqual(find("Field Center Card Magician of Dark Chaos"), [151])
+        # on the add screen, what was "Nothing matches"
+        page.evaluate("location.hash = '#/add'")
+        page.fill("input[type=search]", "BETB-ENSP1")
+        page.wait_for_selector(".cards .tile")
+        self.assertIn("Dark Time Wizard", page.inner_text(".cards"))
+
 
 if __name__ == "__main__":
     unittest.main()
