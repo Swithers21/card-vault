@@ -8,6 +8,10 @@ Two files, so a phone downloads as little as possible:
                 the market price 1, 7 and 30 days ago. Changes every day.
   version.json  when both were made (a small file the app checks to know whether to fetch the others).
 
+catalog.json also says which printings filed elsewhere belong with a set ("links"): its field center cards, which
+TCGplayer keeps in its "Yu-Gi-Oh! Tokens" group, and the Sneak Preview and Special Edition promos of older sets, which
+it kept in groups of their own. A master set counts them.
+
 Both are laid out by column (one list per field, in the same order) so the app reads them quickly, in the
 background, without slowing the screen.
 
@@ -70,10 +74,100 @@ def build(data):
             price["id"].append(pid)
             price["p"].append(prices)
     sets = [[groups[i][0], groups[i][1], groups[i][2], groups[i][3], counts[i][0], counts[i][1]] for i in order]
-    catalog = {"format": FORMAT, "sets": sets, "rarities": rarities, "names": names, "cards": cols}
+    catalog = {"format": FORMAT, "sets": sets, "rarities": rarities, "names": names, "cards": cols,
+               "links": links(groups, products)}
     prices = {"format": FORMAT, "generated": data.get("generated"), "history": data.get("history") or {},
               "editions": subtypes, "prices": price}
     return catalog, prices
+
+
+# ---------- printings filed elsewhere that belong with a set ----------
+FIELD_CENTER = re.compile(r"^Field Center (?:Token|Card)\s*:?\s*(.*)$", re.I)
+PREMIERE = re.compile(r"\s*Premiere!?\s*(?:Event)?\s*$", re.I)
+# a set's Sneak Preview, Special Edition, Deluxe Edition or Advanced Edition promo: "STBL-ENSP1", "CBLZ-ENSE2"
+EDITION_PROMO = re.compile(r"^([A-Z0-9]+)-(?:EN)?(?:SP|SE|DE|AE)\d+$", re.I)
+NEAR = 30000   # (TCGplayer numbers its products in the order it adds them: about five months of new products)
+
+
+def set_key(name):
+    """A set's name, loosely: "Doom of Dimension" and "Doom of Dimensions", "Duelist Advanced" and "Duelist's
+    Advance", "Infinite Forbidden" and "The Infinite Forbidden" are the same set."""
+    words = re.findall(r"[a-z0-9]+", str(name or "").lower().replace("’", "'").replace("'s", "").replace("&", " and "))
+    out = []
+    for w in words:
+        if w == "the":
+            continue
+        if len(w) > 4 and w.endswith("ed"):
+            w = w[:-1]
+        if len(w) > 3 and w.endswith("s"):
+            w = w[:-1]
+        out.append(w)
+    return " ".join(out)
+
+
+def bare(name):
+    """A card's name without anything in brackets: "Red-Eyes Black Dragon Exceed (Extended Art)" -> the card."""
+    return re.sub(r"\s{2,}", " ", re.sub(r"\s*\([^()]*\)", "", name)).strip().lower()
+
+
+def links(groups, products):
+    """{set's TCGplayer group id: [product ids filed in other groups that belong with it]}.
+
+    A field center card goes with the set its name says, "Field Center Token: Magician of Dark Chaos (Chaos Origins)",
+    or "... Power of the Elements Premiere! Event"; with no set in its name, with the set its card first came out in,
+    if TCGplayer added both at about the same time ("Field Center Token: Red-Eyes Black Dragon Exceed" is Beyond the
+    Brave's). Judges' field centers, and ones from an event ("(Yu-Gi-Oh! Day)"), go with no set.
+    """
+    by_key, by_code = {}, {}
+    for g in groups:
+        by_key.setdefault(set_key(g[1]), g[0])
+        if g[2]:
+            by_code.setdefault(str(g[2]).upper(), []).append(g)
+    # (a code two groups share, like a 2020 reprint's: the first one out)
+    first_out = {code: min(gs, key=lambda g: g[3] or "9999")[0] for code, gs in by_code.items()}
+    group_at = {g[0]: i for i, g in enumerate(groups)}
+    # each card's first set: its name -> (date, set, the ids of its printings there)
+    first = {}
+    for row in products:
+        if len(row) > 6 and row[6] == 1:
+            continue
+        g = groups[row[1]]
+        name, day = bare(row[2]), g[3] or "9999"
+        f = first.get(name)
+        if f is None or day < f[0]:
+            first[name] = [day, {g[0]}, [row[0]]]
+        elif day == f[0]:
+            f[1].add(g[0])
+            f[2].append(row[0])
+    out = {}
+
+    def add(gid, row):
+        if gid is not None and gid != groups[row[1]][0]:
+            out.setdefault(str(gid), []).append(row[0])
+
+    for row in products:
+        pid, name, number = row[0], row[2], str(row[3] or "")
+        if len(row) > 6 and row[6] == 1 and not FIELD_CENTER.match(name):
+            continue
+        m = EDITION_PROMO.match(number)
+        if m:
+            add(first_out.get(m.group(1).upper()), row)
+            continue
+        m = FIELD_CENTER.match(name)
+        if not m or re.search(r"\b(box|pack|bundle|collection)\b", name, re.I):
+            continue
+        rest = m.group(1)
+        said = re.findall(r"\(([^()]*)\)", rest)
+        if said or PREMIERE.search(rest):
+            where = PREMIERE.sub("", said[-1] if said else rest)
+            add(by_key.get(set_key(where)), row)
+            continue
+        f = first.get(bare(rest))
+        if f and len(f[1]) == 1 and min(abs(pid - x) for x in f[2]) < NEAR:
+            gid = next(iter(f[1]))
+            if gid in group_at:
+                add(gid, row)
+    return {k: sorted(v) for k, v in out.items()}
 
 
 def write(out_dir, catalog, prices):

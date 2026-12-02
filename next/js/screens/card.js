@@ -1,6 +1,6 @@
 // A card's page, as a graded slab: the label (name, code, rarity, condition), the card, its price and how it has moved,
 // your copies of it, and its other printings.
-import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, cleanName, shortRarity, foilOf, toast, uid, tcgplayerUrl, round2, fmtDate} from "../ui.js";
+import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, cleanName, shortRarity, labelOf, foilOf, toast, uid, tcgplayerUrl, round2, fmtDate} from "../ui.js";
 import {db, useDb, put, remove, setSetting} from "../store.js";
 import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LABELS} from "../pricecharting.js";
 import {COMPANIES, companyName} from "../grading.js";
@@ -20,7 +20,7 @@ export function CardScreen({id, item}) {
   const [others, setOthers] = useState([]);
   useEffect(() => { let live = true; setOthers([]); printings(id).then(l => live && setOthers(l.filter(x => x.id !== id))); return () => { live = false; }; }, [id]);
   const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>
-    <h1>${p ? p.setName : ""}</h1></header>`;
+    <h1>${p ? p.goesWith || p.setName : ""}</h1></header>`;
   if (!p) return head;
   const eds = editionsOf(p), showEd = ed || (copy && copy.ed) || eds[0];
   const pr = priceOf(p, showEd);
@@ -37,7 +37,7 @@ export function CardScreen({id, item}) {
         <div class=${"slab-label" + (foil ? " foil-" + foil : "")}>
           <div class="slab-name">${cleanName(p.name)}</div>
           <div class="slab-grade">${copy && copy.grade ? copy.grade.g : copy ? copy.cond : p.kind === "sealed" ? "Sealed" : "NM"}<small>${copy && copy.grade ? companyName(copy.grade.co) : copy ? condName(copy.cond) : "Market"}</small></div>
-          <div class="slab-code">${[p.number || p.setCode, p.rarity, showEd].filter(Boolean).join(" · ")}</div>
+          <div class="slab-code">${[p.number || (p.goesWith ? "" : p.setCode), p.rarity || labelOf(p), showEd].filter(Boolean).join(" · ")}</div>
         </div>
         <${Sleeve} p=${p} size="big" eager/>
       </div>

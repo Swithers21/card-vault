@@ -36,6 +36,8 @@ const SHORT = [[/quarter century secret/i, "QCSR"], [/starlight/i, "Starlight"],
   [/ultimate/i, "Ultimate"], [/ghost/i, "Ghost"], [/collector/i, "Collector's"], [/secret/i, "Secret"], [/ultra/i, "Ultra"], [/super/i, "Super"],
   [/gold/i, "Gold"], [/short print/i, "Short Print"], [/^rare$/i, "Rare"], [/common/i, "Common"]];
 export const shortRarity = r => { for (const [re, s] of SHORT) if (re.test(r || "")) return s; return r || ""; };
+// what a printing is, in a word or two: its rarity, or "Token", "Field center", "Sealed"
+export const labelOf = p => !p ? "" : p.tag === "center" ? "Field center" : p.tag === "token" ? "Token" : p.kind === "sealed" ? "Sealed" : shortRarity(p.rarity);
 // a card's picture: TCGplayer's, or the stand-in the nightly job made (no photo yet). A development copy can point
 // pictures somewhere else (localStorage cvn.img, "{id}" and "{size}" in it).
 let IMG = null;
