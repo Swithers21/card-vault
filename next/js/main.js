@@ -4,6 +4,7 @@ import {html, render, useState, useEffect, Icon, Toasts} from "./ui.js";
 import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
 import {back} from "./nav.js";
+import {startSync, signIn, turnOff, syncNow, useSync} from "./sync.js";
 import {CardsScreen} from "./screens/cards.js";
 import {AddScreen} from "./screens/add.js";
 import {CardScreen} from "./screens/card.js";
@@ -84,6 +85,7 @@ export function SettingsScreen() {
     <section class="section-h"><h2>Text size</h2></section>
     <div class="seg" role="group" aria-label="Text size">${TEXT.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.text || "normal") === k} onClick=${() => pick("text", k)}>${l}</button>`)}</div>
     <p class="hint">Colours and text size are kept on this device only.</p>
+    <${SyncSection}/>
     <section class="section-h"><h2>Selling fees</h2><span class="hint">for the shop's profit</span></section>
     <div class="facts" style="grid-template-columns:1fr 1fr">
       <label class="fact"><span>Percent of each sale</span><input class="input" type="number" min="0" max="50" step="0.01" inputmode="decimal" value=${fees.pct}
@@ -96,11 +98,33 @@ export function SettingsScreen() {
       : data.error ? "The card data couldn't load: " + data.error + ". It loads again when you reopen Card Vault online." : "Loading the card data…"}</p>`;
 }
 
+// sync between your devices: what it's doing, and the buttons
+function SyncSection() {
+  const st = useSync();
+  const when = st.last ? new Date(st.last).toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"}) : "";
+  const words = {
+    off: "Keep your cards, master sets, wants and sales the same on the Duo and the PC, through a file in your Google Drive. Card Vault can only see the files it makes there.",
+    syncing: "Syncing…",
+    on: "On. Last synced " + when + ". Changes go across a few seconds after you make them, and come in when you open Card Vault.",
+    paused: "Paused: Google's sign-in lasts an hour, so sign in again to carry on. Nothing is lost meanwhile; it catches up.",
+    trouble: "Couldn't sync just now (" + (st.error || "no connection") + "). It tries again by itself."
+  }[st.state];
+  return html`<section class="section-h"><h2>Sync between your devices</h2></section>
+    <p class="hint" style="margin-top:0" role="status">${words}</p>
+    <div class="btn-row" style="margin-top:8px">
+      ${st.state === "off" ? html`<button class="btn btn-ink" type="button" onClick=${() => signIn()}>Turn on sync with Google Drive</button>`
+        : st.state === "paused" ? html`<button class="btn btn-ink" type="button" onClick=${() => signIn()}>Sign in again</button>`
+        : html`<button class="btn" type="button" disabled=${st.state === "syncing"} onClick=${() => syncNow()}>Sync now</button>`}
+      ${st.state !== "off" ? html`<button class="btn btn-quiet" type="button" onClick=${turnOff}>Turn off sync</button>` : null}
+    </div>`;
+}
+
 // ---------- start ----------
-load();
+load().then(startSync);
 // (for checking the app: its storage and data, from the browser's console or a test)
 import * as store from "./store.js";
 import * as data from "./data.js";
-window.cvn = {store, data};
+import * as sync from "./sync.js";
+window.cvn = {store, data, sync};
 render(html`<${App}/>`, document.getElementById("app"));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

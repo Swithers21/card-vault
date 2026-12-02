@@ -76,9 +76,15 @@ function search({q, limit = 80, cards = false}) {
   q = String(q || "").trim().toLowerCase();
   if (!q) return {sets: [], items: []};
   const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1)) { seen.add(r); out.push(r); } };
-  // a card number: "CORI-EN001", "cori001", "cori 1"
-  const m = /^([a-z0-9]{2,5})[\s-]*(?:[a-z]{2})?\s*(\d{1,3})([a-z]?)$/.exec(q);
-  if (m) (byNum.get(m[1] + ":" + (+m[2]) + m[3]) || []).forEach(add);
+  // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001" (every way of splitting the set's code from the
+  // card's number is tried: set codes can end in digits, like RA03)
+  const flat = q.replace(/\s+/g, " ");
+  for (let k = 2; k <= Math.min(5, flat.length - 1); k++) {
+    const code = flat.slice(0, k);
+    if (!/^[a-z0-9]+$/.test(code)) break;
+    const m = /^[\s-]*(?:[a-z]{2})?\s*(\d{1,3})([a-z]?)$/.exec(flat.slice(k));
+    if (m) (byNum.get(code + ":" + (+m[1]) + m[2]) || []).forEach(add);
+  }
   // a set code: its sets
   const matchSets = [];
   for (const [code, i] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) matchSets.push(i);
