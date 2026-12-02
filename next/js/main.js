@@ -11,15 +11,16 @@ import {CardScreen} from "./screens/card.js";
 import {SetsScreen, SetScreen, NewSetScreen} from "./screens/sets.js";
 import {HuntScreen} from "./screens/hunt.js";
 import {ShopScreen} from "./screens/shop.js";
+import {MarketScreen, SetMarketScreen} from "./screens/market.js";
 
-const TABS = [["cards", "Cards"], ["sets", "Sets"], ["hunt", "Hunt"], ["shop", "Shop"]];
+const TABS = [["cards", "Cards"], ["sets", "Sets"], ["market", "Market"], ["hunt", "Hunt"], ["shop", "Shop"]];
 const parse = () => {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const [page, a, b] = (path || "cards").split("/").map(decodeURIComponent);
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -42,6 +43,7 @@ function Screen({r}) {
     case "new-set": return html`<${NewSetScreen} kind=${r.a}/>`;
     case "hunt": return html`<${HuntScreen} view=${r.a}/>`;
     case "shop": return html`<${ShopScreen} view=${r.a}/>`;
+    case "market": return r.a ? html`<${SetMarketScreen} id=${r.a}/>` : html`<${MarketScreen}/>`;
     case "settings": return html`<${SettingsScreen}/>`;
     default: return html`<${CardsScreen}/>`;
   }
