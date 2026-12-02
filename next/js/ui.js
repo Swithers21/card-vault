@@ -77,7 +77,8 @@ const ICONS = {
   link: "M10 14l4-4M8.5 11.5L6 14a3 3 0 0 0 4 4l2.5-2.5M15.5 12.5L18 10a3 3 0 0 0-4-4l-2.5 2.5",
   trash: "M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13",
   binder: "M6 3.5h12v17H6zM6 8h12M6 12.5h12M6 17h12M10 3.5v17M14 3.5v17",
-  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  chart: "M4 20h16M6.5 16.5l4-5 3.5 3 4.5-7M15 7.5h3.5V11"
 };
 export const Icon = ({name, label}) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
   aria-hidden=${label ? null : "true"} role=${label ? "img" : null} aria-label=${label || null}><path d=${ICONS[name]}/></svg>`;

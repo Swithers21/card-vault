@@ -58,6 +58,7 @@ export function CardsScreen() {
   const sync = useSync();
   const head = html`<header class="top"><h1>Collection</h1>
     ${sync.state === "paused" ? html`<button class="chip" type="button" onClick=${() => signIn()} title="Sync is paused: sign in to Google again">Sync paused</button>` : null}
+    ${owned.length ? html`<a class="icon-btn" href="#/insights" aria-label="Insights: movers and grading"><${Icon} name="chart"/></a>` : null}
     ${owned.length ? html`<button class="icon-btn" type="button" aria-label="Find in your cards" aria-pressed=${find != null} onClick=${() => setFind(find == null ? "" : null)}><${Icon} name="search"/></button>` : null}
     <a class="icon-btn" href="#/add" aria-label="Add cards"><${Icon} name="plus"/></a>
     <a class="icon-btn" href="#/settings" aria-label="Settings"><${Icon} name="gear"/></a></header>`;

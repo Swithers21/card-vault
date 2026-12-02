@@ -49,11 +49,14 @@ def tcg_data(products=PRODUCTS, groups=GROUPS):
             "groups": groups, "rarities": RARITIES, "subtypes": SUBTYPES, "products": products}
 
 
-def site(products=PRODUCTS, groups=GROUPS):
+def site(products=PRODUCTS, groups=GROUPS, extra=None):
     """A copy of next/ with the made-up data, served on a free port. Returns (url, stop)."""
     root = tempfile.mkdtemp(prefix="cvn-")
     shutil.copytree(NEXT, os.path.join(root, "next"), ignore=shutil.ignore_patterns("data", "tests", "tools"))
     shutil.copy(os.path.join(NEXT, "..", "oauth.html"), root)   # (the website's Google sign-in page, shared)
+    for name, text in (extra or {}).items():   # (other files of the website, like grading-fees.json)
+        with open(os.path.join(root, name), "w", encoding="utf-8") as f:
+            f.write(text)
     catalog, prices = build_data.build(tcg_data(products, groups))
     build_data.write(os.path.join(root, "next", "data"), catalog, prices)
     handler = functools.partial(QuietHandler, directory=root)

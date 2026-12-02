@@ -293,3 +293,18 @@ a{color:inherit}
 .chase .row-end{display:grid;justify-items:end;gap:2px}
 .have{color:var(--gain);font-weight:600}
 .market-top .stand-in{display:none}
+
+/* ---------- grading ---------- */
+.link{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.tick{display:grid;place-items:center;width:28px}
+.tick input{width:22px;height:22px;accent-color:var(--ink)}
+.grade-row{grid-template-columns:28px minmax(0,1fr) auto}
+.graders{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.grader{padding:14px;border-radius:16px;background:var(--case);display:grid;gap:4px;align-content:start}
+.grader-off{opacity:.7}
+.grader-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:700 1.2rem/1.1 var(--cond)}
+.grader-best{font:600 .75rem/1 var(--sans);padding:5px 9px;border-radius:999px;background:var(--rainbow);color:#1A1D24}
+.grader-cost{font:800 1.8rem/1.05 var(--cond)}
+.grader-line{display:flex;justify-content:space-between;gap:10px;font-size:.92rem;padding-top:6px;border-top:1px solid var(--hair);margin-top:6px}
+.grader-line + .grader-line{margin-top:0}
+.slab-mini{font:800 1rem/1 var(--cond);padding:6px 9px;border-radius:8px;border:1.5px solid var(--ink)}
