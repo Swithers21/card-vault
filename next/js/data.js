@@ -50,6 +50,7 @@ let setsP = null;
 export const sets = () => setsP || (setsP = ready.then(() => info.ready ? ask("sets") : []));
 export async function setCards(i) { await ready; return info.ready ? keep(await ask("set", {i})) : []; }
 export async function printings(id) { await ready; return info.ready ? keep(await ask("printings", {id})) : []; }
+export async function matchRows(rows) { await ready; return info.ready ? ask("match", {rows}) : rows.map(() => null); }
 export async function named(ids) { await ready; return info.ready ? keep(await ask("named", {ids})) : []; }
 
 // The products for these ids, once they're here: a Map, empty until then

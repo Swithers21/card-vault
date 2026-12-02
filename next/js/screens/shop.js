@@ -4,6 +4,7 @@ import {html, useState, useMemo, Icon, Sleeve, CardGrid, money, moneyBig, signed
 import {db, useDb, put, remove, setSetting} from "../store.js";
 import {useProducts, priceOf, condName} from "../data.js";
 import {useOwned} from "./cards.js";
+import {OrdersSheet} from "./orders.js";
 
 const CHANNELS = ["TCGplayer", "eBay", "In person", "Other"];
 const feeFor = (total, channel) => {
@@ -17,6 +18,7 @@ export function ShopScreen() {
   const store = useDb();
   const stock = useOwned(x => x.stock);
   const [selling, setSelling] = useState(null);
+  const [importing, setImporting] = useState(false);
   const stockValue = stock.reduce((t, o) => t + o.total, 0), stockCount = stock.reduce((t, o) => t + o.item.qty, 0);
   const months = useMemo(() => {
     const m = new Map();
@@ -37,6 +39,8 @@ export function ShopScreen() {
       <div class="fact"><b>${moneyBig(thisMonth ? thisMonth.sold : 0)}</b><span>Sold this month</span></div>
       <div class="fact"><b class=${thisMonth && thisMonth.profit < 0 ? "loss" : ""}>${moneyBig(thisMonth ? thisMonth.profit : 0)}</b><span>Profit this month</span></div>
     </div>
+    <div class="btn-row" style="margin:0 0 6px"><button class="btn" type="button" onClick=${() => setImporting(true)}>Bring in SortSwift orders</button>
+      ${store.sales.length ? html`<button class="btn btn-quiet" type="button" onClick=${exportSales}>Export sales</button>` : null}</div>
     <section class="section-h"><h2>Stock</h2><span class="hint">Tap a card to sell it</span></section>
     ${stock.length ? html`<${CardGrid} items=${stock.slice().sort((a, b) => (b.value ?? 0) - (a.value ?? 0))} keyOf=${o => o.item.id}
         renderItem=${o => html`<button type="button" class="tile" onClick=${() => setSelling(o)}><${Sleeve} p=${o.p} qty=${o.item.qty}/>
@@ -50,7 +54,26 @@ export function ShopScreen() {
       <div class="rows">${months.map(m => html`<div class="row" key=${m.k} style="grid-template-columns:minmax(0,1fr) auto">
         <span><div class="row-title">${monthName(m.k)}</div><div class="row-sub">${plural(m.n, "card")} sold for ${money(m.sold)}, ${money(m.fees)} fees, ${money(m.cost)} cost${m.noCost ? " (" + m.noCost + " with no price paid)" : ""}</div></span>
         <span class="row-end num"><span class=${m.profit >= 0 ? "gain" : "loss"}>${signed(m.profit)}</span></span></div>`)}</div>` : null}
-    ${selling ? html`<${SellSheet} o=${selling} onClose=${() => setSelling(null)}/>` : null}`;
+    ${selling ? html`<${SellSheet} o=${selling} onClose=${() => setSelling(null)}/>` : null}
+    ${importing ? html`<${OrdersSheet} onClose=${() => setImporting(false)}/>` : null}`;
+}
+
+// every sale as a spreadsheet file (for your records, or taxes)
+function exportSales() {
+  const cell = v => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const head = ["Date", "Card", "Quantity", "Price each", "Total", "Fees", "Cost each", "Profit", "Sold on", "Order"];
+  const rows = db.sales.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map(s => {
+    const total = round2(s.price * s.qty);
+    return [s.date, s.name, s.qty, s.price.toFixed(2), total.toFixed(2), (s.fees || 0).toFixed(2), s.cost == null ? "" : s.cost.toFixed(2),
+      s.cost == null ? "" : round2(total - (s.fees || 0) - s.cost * s.qty).toFixed(2), s.channel || "", s.order || ""];
+  });
+  const text = "\ufeff" + [head].concat(rows).map(r => r.map(cell).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type: "text/csv;charset=utf-8"}));
+  a.download = "Withering TCG sales " + today() + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast("Exported " + plural(rows.length, "sale"));
 }
 
 // a sale: how many, for how much, where; the copies leave the stock and the sale is logged with what they cost you

@@ -4,7 +4,7 @@
 // day's prices are a new file. Card pictures come from TCGplayer and are kept by the browser itself.
 const APP = "cvn-app-2", DATA = "cvn-data";
 const FILES = ["./", "index.html", "app.css", "manifest.webmanifest", "js/main.js", "js/ui.js", "js/nav.js", "js/store.js", "js/data.js", "js/worker.js",
-  "js/screens/cards.js", "js/screens/add.js", "js/screens/card.js", "js/screens/sets.js", "js/screens/hunt.js", "js/screens/shop.js", "js/sync.js",
+  "js/screens/cards.js", "js/screens/add.js", "js/screens/card.js", "js/screens/sets.js", "js/screens/hunt.js", "js/screens/shop.js", "js/screens/orders.js", "js/sync.js",
   "vendor/preact.js", "vendor/hooks.js", "vendor/htm.js", "fonts/barlow-400.woff2", "fonts/barlow-500.woff2", "fonts/barlow-600.woff2",
   "fonts/barlow-condensed-700.woff2", "fonts/barlow-condensed-800.woff2", "fonts/barlow-semi-condensed-500.woff2", "fonts/barlow-semi-condensed-600.woff2",
   "icons/icon-192.png"];
