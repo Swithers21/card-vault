@@ -1,6 +1,7 @@
 // The card data, asked of the background helper (worker.js). Products come back as
 // {id, set, setId, setName, setCode, setDate, name, number, rarity, kind: card|sealed|token, noPhoto, prices: {edition: {m, low, d1, d7, d30}}}
 import {useState, useEffect} from "./ui.js";
+import {gradedPrice} from "./pricecharting.js";
 
 const worker = new Worker(new URL("./worker.js", import.meta.url), {type: "module"});
 let seq = 0;
@@ -89,7 +90,9 @@ export const editionsOf = p => p && p.prices ? Object.keys(p.prices).sort((a, b)
 export const CONDITIONS = [["NM", "Near Mint", 1], ["LP", "Lightly Played", .85], ["MP", "Moderately Played", .7], ["HP", "Heavily Played", .5], ["DMG", "Damaged", .3]];
 export const condFactor = c => (CONDITIONS.find(x => x[0] === c) || CONDITIONS[0])[2];
 export const condName = c => (CONDITIONS.find(x => x[0] === c) || CONDITIONS[0])[1];
+// (a graded copy: PriceCharting's price for its company and grade, when there is one; else the raw price)
 export function copyValue(item, p) {
+  if (item.grade) { const g = gradedPrice(p, item.ed, item.grade); if (g != null) return g; }
   const pr = priceOf(p, item.ed);
-  return pr ? pr.m * condFactor(item.cond) : null;
+  return pr ? pr.m * (item.grade ? 1 : condFactor(item.cond)) : null;
 }

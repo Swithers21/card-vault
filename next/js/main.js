@@ -12,6 +12,9 @@ import {SetsScreen, SetScreen, NewSetScreen} from "./screens/sets.js";
 import {HuntScreen} from "./screens/hunt.js";
 import {ShopScreen} from "./screens/shop.js";
 import {MarketScreen, SetMarketScreen} from "./screens/market.js";
+import {InsightsScreen} from "./screens/insights.js";
+import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
+import {COMPANIES} from "./grading.js";
 
 const TABS = [["cards", "Cards"], ["sets", "Sets"], ["market", "Market"], ["hunt", "Hunt"], ["shop", "Shop"]];
 const parse = () => {
@@ -20,7 +23,7 @@ const parse = () => {
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", insights: "cards", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -45,6 +48,7 @@ function Screen({r}) {
     case "shop": return html`<${ShopScreen} view=${r.a}/>`;
     case "market": return r.a ? html`<${SetMarketScreen} id=${r.a}/>` : html`<${MarketScreen}/>`;
     case "settings": return html`<${SettingsScreen}/>`;
+    case "insights": return html`<${InsightsScreen} view=${r.a}/>`;
     default: return html`<${CardsScreen}/>`;
   }
 }
@@ -88,6 +92,8 @@ export function SettingsScreen() {
     <div class="seg" role="group" aria-label="Text size">${TEXT.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.text || "normal") === k} onClick=${() => pick("text", k)}>${l}</button>`)}</div>
     <p class="hint">Colours and text size are kept on this device only.</p>
     <${SyncSection}/>
+    <${PcSection}/>
+    <${GradingSection}/>
     <section class="section-h"><h2>Selling fees</h2><span class="hint">for the shop's profit</span></section>
     <div class="facts" style="grid-template-columns:1fr 1fr">
       <label class="fact"><span>Percent of each sale</span><input class="input" type="number" min="0" max="50" step="0.01" inputmode="decimal" value=${fees.pct}
@@ -119,6 +125,39 @@ function SyncSection() {
         : html`<button class="btn" type="button" disabled=${st.state === "syncing"} onClick=${() => syncNow()}>Sync now</button>`}
       ${st.state !== "off" ? html`<button class="btn btn-quiet" type="button" onClick=${turnOff}>Turn off sync</button>` : null}
     </div>`;
+}
+
+// your PriceCharting key: kept on this device only
+function PcSection() {
+  const [key, setKey] = useState(pcKeyNow());
+  const [show, setShow] = useState(false);
+  const [check, setCheck] = useState("");
+  const saved = pcKeyNow();
+  const test = async () => {
+    setPcKey(key); setCheck("Checking…");
+    try { const l = await pcSearch("Dark Magician LOB-005"); setCheck("PriceCharting accepted the key" + (l.length ? "." : ", but found nothing for a test card.")); }
+    catch (e) { setCheck(e.badKey ? "PriceCharting didn't accept that key. Check it on your PriceCharting account page." : e.noKey ? "Type your key first." : "Couldn't reach PriceCharting just now. Try again."); }
+  };
+  return html`<section class="section-h"><h2>Graded prices (PriceCharting)</h2></section>
+    <p class="hint" style="margin-top:0">With your PriceCharting API key, Card Vault shows what graded copies of your cards sell for (PSA 10, 9, BGS, CGC and SGC 10s, from eBay sales) and uses them for what's worth grading. The key is kept on this device only; type it on each of your devices.</p>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center">
+      <input class="input" type=${show ? "text" : "password"} autocomplete="off" spellcheck="false" placeholder="Your PriceCharting API key" aria-label="PriceCharting API key" value=${key} onInput=${e => setKey(e.target.value)}/>
+      <button class="btn btn-quiet" type="button" onClick=${() => setShow(!show)}>${show ? "Hide" : "Show"}</button></div>
+    <div class="btn-row" style="margin-top:10px"><button class="btn btn-ink" type="button" disabled=${!key.trim()} onClick=${test}>${saved && saved === key.trim() ? "Check the key" : "Save and check"}</button>
+      ${saved ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setPcKey(""); setKey(""); setCheck("Key removed from this device."); }}>Remove the key</button>` : null}</div>
+    ${check ? html`<p class="hint" role="status">${check}</p>` : null}`;
+}
+// grading: the company you usually use, shipping, and how much a grade must gain to be worth it
+function GradingSection() {
+  const store = useDb();
+  const co = store.settings.gradeCo || "PSA";
+  return html`<section class="section-h"><h2>Grading</h2></section>
+    <div class="field"><span>The company you usually use (for Worth grading)</span><div class="seg">${COMPANIES.map(c => html`<button type="button" class="chip" aria-pressed=${co === c.id} onClick=${() => setSetting("gradeCo", c.id)}>${c.id}</button>`)}</div></div>
+    <div class="facts" style="grid-template-columns:1fr 1fr">
+      <label class="fact"><span>Shipping and insurance, each order ($)</span><input class="input" type="number" min="0" step="1" inputmode="decimal" value=${store.settings.gradeShip == null ? 20 : store.settings.gradeShip}
+        onChange=${e => setSetting("gradeShip", Math.max(0, +e.target.value || 0))}/></label>
+      <label class="fact"><span>Worth it when it gains at least ($)</span><input class="input" type="number" min="0" step="1" inputmode="decimal" value=${store.settings.gradeMin == null ? 25 : store.settings.gradeMin}
+        onChange=${e => setSetting("gradeMin", Math.max(0, +e.target.value || 0))}/></label></div>`;
 }
 
 // ---------- start ----------
