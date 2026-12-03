@@ -38,27 +38,38 @@ const SHORT = [[/quarter century secret/i, "QCSR"], [/starlight/i, "Starlight"],
 export const shortRarity = r => { for (const [re, s] of SHORT) if (re.test(r || "")) return s; return r || ""; };
 // what a printing is, in a word or two: its rarity, or "Token", "Field center", "Sealed"
 export const labelOf = p => !p ? "" : p.tag === "center" ? "Field center" : p.tag === "token" ? "Token" : p.kind === "sealed" ? "Sealed" : shortRarity(p.rarity);
-// a card's picture: TCGplayer's, or the stand-in the nightly job made (no photo yet). A development copy can point
-// pictures somewhere else (localStorage cvn.img, "{id}" and "{size}" in it).
+// a card's picture: TCGplayer's (photosOf, below, for the ones it has no photo of). A development copy can point
+// TCGplayer's pictures somewhere else (localStorage cvn.img, "{id}" and "{size}" in it).
 let IMG = null;
 try { IMG = localStorage.getItem("cvn.img"); } catch (e) { /* (storage off) */ }
-export function imgUrl(p, size) {
-  const s = size === "big" ? "in_1000x1000" : "200w";
-  if (IMG) return IMG.replace("{id}", p.id).replace("{size}", s);
-  if (p.noPhoto) return "../card-images/" + p.id + ".jpg";
-  return "https://tcgplayer-cdn.tcgplayer.com/product/" + p.id + "_" + s + ".jpg";
+const tcgImg = (id, s) => IMG ? IMG.replace("{id}", id).replace("{size}", s) : "https://tcgplayer-cdn.tcgplayer.com/product/" + id + "_" + s + ".jpg";
+// the pictures to try for a printing, in order: [[address, similar?]]. Its own TCGplayer photo (the big one first, if
+// asked for); for one TCGplayer has no photo of, another product's (data.js: p.alt) then the copy of the card's picture
+// kept with the site (p.pkey: YGOPRODeck's, for cards no printing of which has a photo yet), "similar" photos. If none
+// loads, a drawn stand-in.
+export function photosOf(p, size) {
+  if (!p) return [];
+  const out = [], add = (id, similar) => { if (size === "big") out.push([tcgImg(id, "in_1000x1000"), similar]); out.push([tcgImg(id, "200w"), similar]); };
+  if (!p.noPhoto) add(p.id, false);
+  for (const id of p.alt || []) add(id, true);
+  if (p.pkey) out.push(["../card-images/" + p.pkey + ".jpg", true]);
+  return out;
 }
+export function imgUrl(p, size) { const l = photosOf(p, size); return l.length ? l[0][0] : ""; }
 export const tcgplayerUrl = p => "https://www.tcgplayer.com/product/" + p.id;
 
 // A card in its sleeve, with its foil. p: a product from data.js
 export function Sleeve({p, size, qty, eager}) {
   // (a big picture TCGplayer doesn't have: its small one; no picture at all: the card's name and code)
-  const [tries, setTries] = useState(0);
+  // (which picture it's on, kept with the printing it's for: showing another card starts again from its own photo)
+  const [at, setAt] = useState({id: null, n: 0});
   const foil = p ? foilOf(p.rarity) : "";
-  const src = !p ? null : tries === 0 ? imgUrl(p, size) : tries === 1 && size === "big" ? imgUrl(p) : null;
+  const list = photosOf(p, size), n = p && at.id === p.id ? at.n : 0, cur = list[n], src = cur ? cur[0] : null;
+  const setTries = () => setAt({id: p.id, n: n + 1});
   const sealed = p && p.kind === "sealed";
   return html`<div class=${"sleeve" + (sealed ? " sealed" : foil ? " foil foil-" + foil : "")}>
-    ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="291" onError=${() => setTries(tries + (size === "big" ? 1 : 2))}/>` : null}
+    ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="291" onError=${setTries}/>` : null}
+    ${src && cur[1] && size === "big" ? html`<span class="similar-tag">Similar photo</span>` : null}
     ${p && !src ? html`<span class="stand-in">${cleanName(p.name)}<br/>${p.number}</span>` : null}
     ${qty > 1 ? html`<span class="qty-badge">×${qty}</span>` : null}
   </div>`;
