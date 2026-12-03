@@ -154,6 +154,7 @@ export function CardGrid({items, renderItem, min, keyOf}) {
   const w = useWidth(ref);
   const cols = w ? colsFor(w, min) : 3;
   const [rowH, setRowH] = useState(0);
+  const gap = useRef(0);
   const [win, setWin] = useState([0, 12]);
   const rows = Math.ceil(items.length / cols);
   const big = items.length > 90;
@@ -161,7 +162,7 @@ export function CardGrid({items, renderItem, min, keyOf}) {
   useLayoutEffect(() => {
     if (!ref.current || !w) return;
     const first = ref.current.querySelector(".tile, .pocket");
-    if (first) { const h = first.getBoundingClientRect().height + parseFloat(getComputedStyle(ref.current).rowGap || 0); if (h && Math.abs(h - rowH) > 1) setRowH(h); }
+    if (first) { gap.current = parseFloat(getComputedStyle(ref.current).rowGap || 0) || 0; const h = first.getBoundingClientRect().height + gap.current; if (h && Math.abs(h - rowH) > 1) setRowH(h); }
   }, [w, cols, items.length ? keyOf(items[0]) : ""]);
   useEffect(() => {
     if (!big || !rowH) return;
@@ -169,8 +170,10 @@ export function CardGrid({items, renderItem, min, keyOf}) {
     const update = () => {
       raf = 0;
       if (!ref.current) return;
+      // (the rows on screen, and 3 either side; a grid wholly above or below the screen (one of several, under
+      // headings) draws none, its height kept by the padding)
       const top = ref.current.getBoundingClientRect().top, vh = window.innerHeight;
-      const a = Math.max(0, Math.floor(-top / rowH) - 3), b = Math.min(rows, Math.ceil((vh - top) / rowH) + 3);
+      const a = Math.min(rows, Math.max(0, Math.floor(-top / rowH) - 3)), b = Math.max(a, Math.min(rows, Math.ceil((vh - top) / rowH) + 3));
       setWin(old => old[0] === a && old[1] === b ? old : [a, b]);
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(update); };
@@ -181,7 +184,10 @@ export function CardGrid({items, renderItem, min, keyOf}) {
   }, [big, rowH, rows, cols]);
   const [a, b] = big && rowH ? win : [0, rows];
   const shown = items.slice(a * cols, b * cols);
-  return html`<div ref=${ref} class="cards" style=${"--cols:" + cols + (big && rowH ? ";padding-top:" + (a * rowH) + "px;padding-bottom:" + Math.max(0, (rows - b) * rowH) + "px" : "")}>
+  // (no rows drawn: as tall as when they are, one gap fewer than rows)
+  let above = a * rowH, below = (rows - b) * rowH;
+  if (a === b) { const all = Math.max(0, rows * rowH - gap.current); above = Math.min(above, all); below = all - above; }
+  return html`<div ref=${ref} class="cards" style=${"--cols:" + cols + (big && rowH ? ";padding-top:" + above + "px;padding-bottom:" + below + "px" : "")}>
     ${shown.map(it => html`<${Fragment} key=${keyOf(it)}>${renderItem(it)}</${Fragment}>`)}
   </div>`;
 }

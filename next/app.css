@@ -150,6 +150,9 @@ a{color:inherit}
 .tile-name{font:600 .86rem/1.2 var(--sans)}
 .tile-sub{font:500 .78rem/1.25 var(--semi);color:var(--ink-3)}
 .tile-price{font:600 .92rem/1.2 var(--semi);font-variant-numeric:tabular-nums}
+/* (every tile as tall as the next, with or without a price yet: a long list's rows can be counted on) */
+.tile-sub{min-height:calc(.78rem * 1.25)}
+.tile-price{min-height:calc(.92rem * 1.2)}
 
 /* ---------- the collection's value, at the top of Cards ---------- */
 .worth{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 16px;margin:6px 0 20px}
