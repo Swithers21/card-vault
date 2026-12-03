@@ -110,6 +110,7 @@ class Binder(unittest.TestCase):
     def test_pack_art_and_an_empty_spot(self):
         page = self.open()
         self.arrange(page)
+        page.locator(".arrange-bar button", has_text="Add").click()
         page.locator(".arrange-bar button", has_text="Pack art").click()
         page.wait_for_selector(".pack-pick .pocket")
         names = page.locator(".pack-pick .pocket-tag").all_inner_texts()
@@ -126,6 +127,7 @@ class Binder(unittest.TestCase):
         self.assertEqual(self.tags(page)[4], "EN004 Common")
         self.assertIn("0 of 11", page.inner_text(".worth"))                            # (pack art isn't a card to collect)
         # an empty spot, just where it's wanted
+        page.locator(".arrange-bar button", has_text="Add").click()
         page.locator(".arrange-bar button", has_text="Empty spot").click()
         self.assertIn("Tap the pocket where the empty spot goes", page.inner_text(".arrange-bar"))
         self.tap(page, "Card 2 (EN002")
@@ -135,6 +137,7 @@ class Binder(unittest.TestCase):
         lay = self.layout(page)
         self.assertTrue(lay[1].startswith("gap:") and lay[4].startswith("pack:120:"), lay)
         # changing your mind
+        page.locator(".arrange-bar button", has_text="Add").click()
         page.locator(".arrange-bar button", has_text="Empty spot").click()
         page.locator(".arrange-bar button", has_text="Cancel").click()
         self.assertEqual(page.locator(".pocket-gap").count(), 1)
@@ -290,6 +293,7 @@ class Binder(unittest.TestCase):
         page.locator(".fit-sheet .btn-ink", has_text="Done").click()
         self.assertEqual(len(set(self.crops(page))), 1)
         # and a pack art added after: cut the same way
+        page.locator(".arrange-bar button", has_text="Add").click()
         page.locator(".arrange-bar button", has_text="Pack art").click()
         page.wait_for_selector(".pack-pick .pocket")
         page.locator(".pack-pick .pocket").first.click()
@@ -300,6 +304,7 @@ class Binder(unittest.TestCase):
     def test_a_stand_in_for_a_pack_with_no_photo(self):
         page = self.open()
         self.arrange(page)
+        page.locator(".arrange-bar button", has_text="Add").click()
         page.locator(".arrange-bar button", has_text="Pack art").click()
         page.wait_for_selector(".hold-add")
         name = page.locator("input[aria-label='Name on the stand-in']")

@@ -85,6 +85,10 @@ class European(unittest.TestCase):
         self.assertTrue(subs[0].startswith("MRD-E065"), subs)
         self.assertEqual(sorted(s.split(" ")[0] for s in subs[1:]), ["MRD-065", "MRD-EN065"])
         # its photo: the North American card's (not another printing of the card's)
+        for _ in range(50):   # (pictures are asked for as they come on screen: a moment, on a busy test run)
+            if any("/22523_" in u for u in self.asked):
+                break
+            page.wait_for_timeout(100)
         self.assertTrue(any("/22523_" in u for u in self.asked), self.asked)
         self.assertEqual(page.evaluate("async id => (await (await import('./js/data.js')).products([id]))[0].alt[0]", TWIN + 22523), 22523)
         page.locator(".cards .tile").first.click()
