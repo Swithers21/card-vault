@@ -5,7 +5,7 @@ import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plura
 import {db, useDb, put, remove} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts} from "../data.js";
 import {back, go} from "../nav.js";
-import {arrange, moved, saveLayout, newPack, newGap, newCopy, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet, dragPocket, holdScroll} from "./binder.js";
+import {arrange, moved, saveLayout, newPack, newGap, newCopy, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet, dragPocket, holdScroll, FlipBinder} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
 const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
@@ -129,7 +129,8 @@ export function SetScreen({id}) {
     setPicked(k);
   };
   const endArranging = () => { setArranging(false); setPicked(null); setPlacing(null); setUndo(null); };
-  const pocket = slot => {
+  const flipView = list.view === "flip" && !arranging;   // (arranging: the pages down the screen, to drag between)
+  const pocket = (slot, bare) => {
     const have = slot.card && full.get(slot.key), on = picked === slot.key;
     const cls = "pocket" + (slot.card && !have ? " missing" : "") + (slot.pack ? " pocket-pack" : "") + (slot.gap ? " pocket-gap" : "") + (on ? " picked" : "");
     const p = slot.card;
@@ -139,12 +140,13 @@ export function SetScreen({id}) {
     if (arranging) return html`<button type="button" class=${cls} key=${slot.key} data-key=${String(slot.key)} aria-pressed=${on} aria-label=${pocketName(slot)}
       onPointerDown=${placing ? null : e => dragPocket(e, drop)} onClick=${() => tap(slot)}>${inner}</button>`;
     if (slot.gap) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
-    return html`<a class=${cls} key=${slot.key} href=${"#/card/" + (slot.pack || p.id)}>${inner}</a>`;
+    return html`<a class=${cls} key=${slot.key} href=${"#/card/" + (slot.pack || p.id)} title=${bare ? pocketName(slot) : null}>${inner}</a>`;
   };
   return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>${list.name}</h1>
       <button class="icon-btn" type="button" aria-label="Binder layout" onClick=${() => setSheet("binder")}><${Icon} name="binder"/></button>
       <button class="icon-btn" type="button" aria-label="Add cards to this checklist" onClick=${() => setAdding(true)}><${Icon} name="plus"/></button></header>
-    ${pr ? html`<section class="worth" style="grid-template-columns:minmax(0,1fr)">
+    ${pr && flipView ? html`<p class="flip-progress"><b>${pr.have} of ${pr.total}</b> ${pr.have === pr.total && pr.total ? "Finished." : plural(pr.total - pr.have, "card") + " to go"}</p>`
+    : pr ? html`<section class="worth" style="grid-template-columns:minmax(0,1fr)">
       <div class="worth-value">${pr.have}<span style="font-size:.45em;font-weight:700;color:var(--ink-3)"> of ${pr.total}</span></div>
       <div class=${"bar" + (pr.total && pr.have === pr.total ? " done" : "")} style="height:10px;margin:6px 0 4px"><i style=${"width:" + (pr.total ? 100 * pr.have / pr.total : 0) + "%"}></i></div>
       <div class="worth-sub">${pr.have === pr.total && pr.total ? "Finished. Every card is in." : plural(pr.total - pr.have, "card") + " to go, about " + moneyBig(pr.toGo) + " at today's prices"}</div></section>` : html`<p class="hint">Laying out the binder…</p>`}
@@ -154,10 +156,11 @@ export function SetScreen({id}) {
       ${ex && ex.centers ? html`<button type="button" class="chip" aria-pressed=${list.centers !== false} onClick=${() => put("lists", Object.assign({}, list, {centers: list.centers === false}))}>Field centers</button>` : null}
     </div>
     ${also ? html`<p class="hint" style="margin:-8px 0 18px">${also}</p>` : null}
-    <div class=${"binder" + (arranging ? " arranging" : "") + (placing ? " placing" : "")} style=${"--cols:" + cols + ";--page-min:" + pageMinOf(per) + "px"}>${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
+    ${flipView ? html`<${FlipBinder} key=${list.id + ":" + per} pages=${pages} per=${per} cols=${cols} pocket=${x => pocket(x, true)}/>`
+    : html`<div class=${"binder" + (arranging ? " arranging" : "") + (placing ? " placing" : "")} style=${"--cols:" + cols + ";--page-min:" + pageMinOf(per) + "px"}>${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
       <div class="page-n">Page ${n + 1}</div>
-      <div class=${"pockets" + (cols >= 4 ? " dense" : "")}>${pg.map(pocket)}</div>
-    </section>`)}</div>
+      <div class=${"pockets" + (cols >= 4 ? " dense" : "")}>${pg.map(x => pocket(x))}</div>
+    </section>`)}</div>`}
     ${cards && !shown.length ? html`<p class="hint">${show === "need" ? "Nothing missing." : "None yet."}</p>` : null}
     <div class="btn-row" style="margin-top:28px"><button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
     ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}
