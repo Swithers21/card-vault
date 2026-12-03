@@ -3,7 +3,7 @@
 import json, re, sys, urllib.request
 cat = json.load(open(sys.argv[1]))
 UA = {"User-Agent": "CardVault/1.0 (personal Yu-Gi-Oh! collection tracker; one-off check)"}
-with urllib.request.urlopen(urllib.request.Request("https://db.ygoprodeck.com/api/v7/cardinfo.php?tcgplayer_data=no", headers=UA), timeout=120) as r:
+with urllib.request.urlopen(urllib.request.Request("https://db.ygoprodeck.com/api/v7/cardinfo.php", headers=UA), timeout=120) as r:
     db = json.load(r)["data"]
 by_code = {}
 for card in db:
