@@ -7,6 +7,8 @@ import {COMPANIES, companyName} from "../grading.js";
 import {useProducts, priceOf, editionsOf, printings, condName, condFactor, copyValue, CONDITIONS} from "../data.js";
 import {back, go} from "../nav.js";
 import {AddSheet} from "./add.js";
+import {PhotoSheet} from "./photo.js";
+import {ownPhoto} from "../photos.js";
 
 export function CardScreen({id, item}) {
   const db = useDb();
@@ -17,6 +19,7 @@ export function CardScreen({id, item}) {
   const [ed, setEd] = useState(null);
   const [adding, setAdding] = useState(false);   // (false, "mine" or "shop")
   const [editing, setEditing] = useState(null);
+  const [photo, setPhoto] = useState(false);
   const [others, setOthers] = useState([]);
   useEffect(() => { let live = true; setOthers([]); printings(id).then(l => live && setOthers(l.filter(x => x.id !== id))); return () => { live = false; }; }, [id]);
   const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>
@@ -56,6 +59,7 @@ export function CardScreen({id, item}) {
           <button class="btn" type="button" onClick=${() => setAdding("shop")}>Add to shop stock</button>
           ${wanted ? html`<a class="btn" href="#/hunt">On your want list</a>`
             : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
+          <button class="btn btn-quiet" type="button" onClick=${() => setPhoto(true)}><${Icon} name="camera"/>${ownPhoto(p.id) ? "Your photo" : "Add your photo"}</button>
           <a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>
           ${raw ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setSetting("gradingPlan", [...new Set((db.settings.gradingPlan || []).concat(raw.id))]); go("insights/grading"); }}>Get it graded</button>` : null}
         </div>
@@ -73,7 +77,8 @@ export function CardScreen({id, item}) {
         <${Sleeve} p=${o} qty=${0}/>
         <div class="tile-meta"><div class="tile-name">${o.number || o.setCode}</div><div class="tile-sub">${shortRarity(o.rarity)}</div><div class="tile-price">${money(priceOf(o)?.m)}</div></div></a>`)}</div>` : null}
     ${adding ? html`<${AddSheet} p=${p} forShop=${adding === "shop"} onClose=${() => setAdding(false)}/>` : null}
-    ${editing ? html`<${EditSheet} p=${p} c=${editing} onClose=${() => setEditing(null)}/>` : null}`;
+    ${editing ? html`<${EditSheet} p=${p} c=${editing} onClose=${() => setEditing(null)}/>` : null}
+    ${photo ? html`<${PhotoSheet} p=${p} onClose=${() => setPhoto(false)}/>` : null}`;
 }
 
 // changing a copy: how many, condition, edition, place, price paid; into the shop or out of the collection

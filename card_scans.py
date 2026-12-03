@@ -36,7 +36,7 @@ YUGIPEDIA = os.environ.get("YUGIPEDIA_API", "https://yugipedia.com/api.php")
 MAX_DOWNLOADS = int(os.environ.get("CARDVAULT_SCANS_MAX", "700"))          # pictures per run; the rest come the next time
 MAX_MINUTES = float(os.environ.get("CARDVAULT_SCANS_MINUTES", "12"))
 API_PAUSE = float(os.environ.get("CARDVAULT_SCANS_API_PAUSE", "1.1"))      # seconds between Yugipedia's API answers
-IMG_PAUSE = float(os.environ.get("CARDVAULT_SCANS_IMG_PAUSE", "0.4"))      # ...and between pictures
+IMG_PAUSE = float(os.environ.get("CARDVAULT_SCANS_IMG_PAUSE", "1.0"))      # ...and between pictures (Yugipedia asks for one a second)
 WIDTH = 200                 # pixels wide: the Market shows them at about 100, twice that for sharp screens
 RETRY_MISSES_DAYS = 14      # a card with no scan yet is looked for again after this long
 BLOCKED_AFTER = 6           # failures in a row from Yugipedia: the rest waits for the next run
@@ -296,6 +296,14 @@ class Web:
             with urllib.request.urlopen(req, timeout=40) as res:
                 body = res.read(limit + 1)
                 kind = res.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as err:
+            self.failed += 1
+            if err.code in (403, 429):
+                # (Yugipedia said no, or slow down: asked again on the next run, not straight away)
+                self.streak = BLOCKED_AFTER
+                raise Blocked("Yugipedia refused (HTTP %d)" % err.code)
+            self.streak += 1
+            raise IOError(str(err)[:120])
         except (urllib.error.URLError, OSError) as err:
             self.streak += 1
             self.failed += 1

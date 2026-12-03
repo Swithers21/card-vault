@@ -5,6 +5,7 @@ import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
 import {back} from "./nav.js";
 import {startSync, signIn, turnOff, syncNow, useSync} from "./sync.js";
+import {startPhotos} from "./photos.js";
 import {CardsScreen} from "./screens/cards.js";
 import {AddScreen} from "./screens/add.js";
 import {CardScreen} from "./screens/card.js";
@@ -111,7 +112,7 @@ function SyncSection() {
   const st = useSync();
   const when = st.last ? new Date(st.last).toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"}) : "";
   const words = {
-    off: "Keep your cards, master sets, wants and sales the same on the Duo and the PC, through a file in your Google Drive. Card Vault can only see the files it makes there.",
+    off: "Keep your cards, master sets, wants, sales and your own card photos the same on the Duo and the PC, through your Google Drive. Card Vault can only see the files it makes there.",
     syncing: "Syncing…",
     on: "On. Last synced " + when + ". Changes go across a few seconds after you make them, and come in when you open Card Vault.",
     paused: "Paused: Google's sign-in lasts an hour, so sign in again to carry on. Nothing is lost meanwhile; it catches up.",
@@ -161,11 +162,12 @@ function GradingSection() {
 }
 
 // ---------- start ----------
-load().then(startSync);
+load().then(startPhotos).then(startSync);
 // (for checking the app: its storage and data, from the browser's console or a test)
 import * as store from "./store.js";
 import * as data from "./data.js";
 import * as sync from "./sync.js";
-window.cvn = {store, data, sync};
+import * as photos from "./photos.js";
+window.cvn = {store, data, sync, photos};
 render(html`<${App}/>`, document.getElementById("app"));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

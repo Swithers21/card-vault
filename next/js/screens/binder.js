@@ -135,7 +135,8 @@ export function PackArt({p, fit}) {
   const [at, setAt] = useState({id: null, n: 0});
   const list = photosOf(p, "big"), tries = p && at.id === p.id ? at.n : 0, src = list[tries] ? list[tries][0] : null;
   const setTries = () => setAt({id: p.id, n: tries + 1});
-  const c = packCrop(dims ? dims[0] : 1, dims ? dims[1] : 1, fit);
+  // (your own photo of the pack: already cut to a card's shape, so shown whole)
+  const c = list[tries] && list[tries][2] ? {width: 100, height: 100, left: 0, top: 0} : packCrop(dims ? dims[0] : 1, dims ? dims[1] : 1, fit);
   const r = n => Math.round(n * 100) / 100;
   return html`<div class="sleeve pack-art">
     ${src ? html`<img key=${src} src=${src} alt="" loading="lazy" decoding="async" style=${"width:" + r(c.width) + "%;height:" + r(c.height) + "%;left:" + r(c.left) + "%;top:" + r(c.top) + "%"}
