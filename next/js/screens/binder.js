@@ -6,7 +6,7 @@
 //   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
 //   view    "flip": shown like a binder, two pages at a time (otherwise the pages go down the screen)
 //   look    its colours when flipping: {binder, page, sleeve} (the cards you have shown in sleeves of that colour)
-import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl} from "../ui.js";
+import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl, plural} from "../ui.js";
 import {put} from "../store.js";
 import {sets as allSets, setMarket, search} from "../data.js";
 
@@ -188,6 +188,7 @@ export function BinderSheet({list, onClose, onArrange}) {
       ${list.view === "flip" ? html`${swatches("binder", "Binder", BINDER_COLOURS, look.binder)}${swatches("page", "Pages", PAGE_COLOURS, look.page)}${swatches("sleeve", "Sleeves", SLEEVE_COLOURS, look.sleeve)}` : null}
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
       <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket.</p>
+      ${(list.skip || []).length ? html`<button class="btn btn-quiet" type="button" onClick=${() => { toast("Put back " + plural(list.skip.length, "card"), put("lists", Object.assign({}, list, {skip: []}))); onClose(); }}>Put back ${plural(list.skip.length, "left-out card")}</button>` : null}
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
         <p class="hint">Every card in number order again, without the pack art and empty spots.</p>` : null}
     </div>`;
@@ -234,7 +235,7 @@ export function PackPicker({list, onPick, onClose}) {
 }
 
 // ---------- arranging: tap a pocket, then tap the pocket it goes in ----------
-export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onAdjust, onRemove, onLeave, onCancel, onUndo, onDone}) {
+export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onLeaveOut, onAdjust, onRemove, onLeave, onCancel, onUndo, onDone}) {
   if (placing) return html`<div class="arrange-bar" role="status">
     <span>Tap the pocket where the ${placing.what} goes.</span>
     <span class="arrange-actions"><button type="button" onClick=${onCancel}>Cancel</button></span></div>`;
@@ -242,6 +243,7 @@ export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onA
     <span>Moving ${pocketName(picked)}. Tap the pocket it goes in.</span>
     <span class="arrange-actions">${picked.pack ? html`<button type="button" onClick=${onAdjust}>Adjust</button>` : null}
       ${picked.card ? html`<button type="button" onClick=${onAddCopy}>Add a copy</button>` : null}
+      ${picked.card && !picked.copy ? html`<button type="button" onClick=${onLeaveOut}>Leave out</button>` : null}
       ${picked.pack || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
       <button type="button" onClick=${onLeave}>Leave it here</button></span></div>`;
   return html`<div class="arrange-bar" role="status">

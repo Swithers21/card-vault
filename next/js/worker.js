@@ -85,6 +85,22 @@ function cmpNum(a, b) {
   if (x && y && +x[1] !== +y[1]) return +x[1] - +y[1];
   return String(a).localeCompare(String(b));
 }
+// card numbers written out, one by one: "BLMM-EN001-010, L5DD-ENS01 to ENS06, MZMU-EN058" (a range: from one number
+// to another in the same set; the "BLMM-" of the second may be left off)
+const RULE_CAP = 3000, RANGE_CAP = 500;
+function numbersIn(text) {
+  const out = [], t = String(text || "").replace(/[\u2010-\u2015]/g, "-");
+  const re = /([A-Z0-9]+)-([A-Z]*?)(\d+)([A-Z]?)(?:\s*(?:-|\bto\b)\s*(?:\1-)?([A-Z]*?)(\d+)([A-Z]?)(?![A-Z0-9-]))?/gi;
+  let m;
+  while ((m = re.exec(t))) {
+    const [, code, letters, from, tail, , to] = m;
+    if (to == null) { out.push(code + "-" + letters + from + tail); continue; }
+    const a = +from, b = +to;
+    for (let n = Math.min(a, b), k = 0; n <= Math.max(a, b) && k < RANGE_CAP; n++, k++) out.push(code + "-" + letters + String(n).padStart(from.length, "0"));
+  }
+  return out;
+}
+
 // where a printing goes in a master set's binder: the set's cards in number order (within a number, the commoner
 // rarity first), then its promos ("BETB-ENSP1"), then its tokens, then its field center cards; sealed products last
 function placeOf(r) {
@@ -231,6 +247,25 @@ const handlers = {
   sets,
   search,
   products: ({ids}) => ids.map(id => byId.has(id) ? product(byId.get(id)) : null),
+  // a checklist built from rules (rules.js describes them): {items, total, cards}
+  rules: ({numbers = "", words = "", rarities = []}) => {
+    const c = C.cards, rows = new Set(), rar = new Set(rarities || []);
+    for (const n of numbersIn(numbers)) for (const r of byNum.get(numKey(n)) || []) rows.add(r);
+    const w = String(words || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+    if (w.length) for (let g = 0; g < names.length; g++) if (w.every(x => names[g].includes(x))) for (const r of byName[g]) rows.add(r);
+    // (just rarities: every printing in them)
+    if (!rows.size && !w.length && !String(numbers || "").trim() && rar.size) for (let r = 0; r < c.id.length; r++) rows.add(r);
+    const out = [...rows].filter(r => (c.kind[r] & 3) !== 1 && (!rar.size || rar.has(C.rarities[c.rar[r]])));
+    // (oldest set first, then the binder order within it)
+    out.sort((a, b) => String(C.sets[c.set[a]][3] || "9").localeCompare(String(C.sets[c.set[b]][3] || "9")) || c.set[a] - c.set[b] || binderOrder(a, b));
+    return {items: out.slice(0, RULE_CAP).map(product), total: out.length, cards: new Set(out.map(r => groupOf[c.name[r]])).size};
+  },
+  // the rarities there are, the commonest first: [[rarity, printings]]
+  rarities: () => {
+    const c = C.cards, n = new Map();
+    for (let r = 0; r < c.id.length; r++) if ((c.kind[r] & 3) !== 1) { const x = C.rarities[c.rar[r]]; if (x) n.set(x, (n.get(x) || 0) + 1); }
+    return [...n].sort((a, b) => b[1] - a[1]);
+  },
   // a set's printings in binder order, with the ones filed elsewhere that belong with it (linked: true)
   set: ({i}) => {
     const own = bySet[i] || [], more = linked[i] || [];

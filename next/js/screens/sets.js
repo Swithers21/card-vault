@@ -3,7 +3,8 @@
 // What's missing is faded, with its price.
 import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, labelOf, toast, uid, fmtDate} from "../ui.js";
 import {db, useDb, put, remove} from "../store.js";
-import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts} from "../data.js";
+import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts, ruleCards} from "../data.js";
+import {TEMPLATES, hasRules, rulesSummary, RulesEditor, RulesPreview, RulesSheet} from "./rules.js";
 import {back, go} from "../nav.js";
 import {arrange, moved, saveLayout, newPack, newGap, newCopy, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
 
@@ -19,7 +20,7 @@ const extrasOf = all => ({promos: all.filter(isPromo).length, tokens: all.filter
 export function useChecklist(list) {
   const [cards, setCards_] = useState(null);
   const info = useDataInfo();
-  const key = list ? JSON.stringify([list.setId, list.tokens, list.centers, list.extra, list.skip, list.pids, list.every]) : "";
+  const key = list ? JSON.stringify([list.setId, list.tokens, list.centers, list.extra, list.skip, list.pids, list.every, list.rules]) : "";
   useEffect(() => {
     if (!list || !info.ready) return;
     let live = true;
@@ -36,11 +37,13 @@ export function useChecklist(list) {
           out = out.concat((await products(list.extra)).filter(p => p && !seen.has(p.id) && seen.add(p.id)));
         }
       } else {
+        // (what the rules find, oldest set first; then cards added one at a time, by name)
+        const ruled = hasRules(list.rules) ? (await ruleCards(list.rules)).items : [];
         const every = list.every && list.every.length ? await named(list.every) : [];
         const one = list.pids && list.pids.length ? (await products(list.pids)).filter(Boolean) : [];
-        const seen = new Set();
-        out = every.concat(one).filter(p => !seen.has(p.id) && seen.add(p.id))
-          .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)) || a.set - b.set || String(a.number).localeCompare(String(b.number)));
+        const seen = new Set(ruled.map(p => p.id));
+        out = ruled.concat(every.concat(one).filter(p => !seen.has(p.id) && seen.add(p.id))
+          .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)) || a.set - b.set || String(a.number).localeCompare(String(b.number))));
       }
       const skip = new Set(list.skip || []);
       out = out.filter(p => !skip.has(p.id));
@@ -139,7 +142,7 @@ export function SetScreen({id}) {
     const p = slot.card;
     const inner = slot.gap ? html`<div class="sleeve"></div><div class="pocket-tag"><span>Empty spot</span></div>`
       : slot.pack ? html`<${PackArt} p=${prods.get(slot.pack) || null} fit=${list.fit && list.fit[slot.key]}/><div class="pocket-tag"><span>Pack art</span></div>`
-      : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "")} ${labelOf(p)}${slot.copy ? " (extra)" : ""}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
+      : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : list.kind === "set" ? (p.number || "").replace(/^.*-/, "") : p.number || ""} ${labelOf(p)}${slot.copy ? " (extra)" : ""}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
     if (arranging) return html`<button type="button" class=${cls} key=${slot.key} data-key=${String(slot.key)} aria-pressed=${on} aria-label=${pocketName(slot)}
       onPointerDown=${placing ? null : e => dragPocket(e, drop)} onClick=${() => tap(slot)}>${inner}</button>`;
     if (slot.gap) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
@@ -160,6 +163,8 @@ export function SetScreen({id}) {
       ${ex && ex.centers ? html`<button type="button" class="chip" aria-pressed=${list.centers !== false} onClick=${() => put("lists", Object.assign({}, list, {centers: list.centers === false}))}>Field centers</button>` : null}
     </div>
     ${also ? html`<p class="hint" style="margin:-8px 0 18px">${also}</p>` : null}
+    ${list.kind === "custom" ? html`<p class="hint rules-line">${hasRules(list.rules) ? rulesSummary(list.rules) : "Add cards with +, or build it from card numbers, names and rarities."}
+      <button type="button" class="link" onClick=${() => setSheet("rules")}>${hasRules(list.rules) ? "Change" : "Build it from rules"}</button></p>` : null}
     ${flipView ? html`<${FlipBinder} key=${list.id + ":" + per} pages=${pages} per=${per} cols=${cols} pocket=${x => pocket(x, true)} look=${lookOf(list)}/>`
     : html`<div class=${"binder" + (arranging ? " arranging" : "") + (placing ? " placing" : "")} style=${"--cols:" + cols + ";--page-min:" + pageMinOf(per) + "px"}>${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
       <div class="page-n">Page ${n + 1}</div>
@@ -171,12 +176,13 @@ export function SetScreen({id}) {
     ${zoomAt != null && zoomable[zoomAt] ? html`<${ZoomCard} at=${zoomAt} onAt=${setZoomAt} onClose=${() => setZoomAt(null)}
       items=${zoomable.map(x => ({key: x.key, p: x.card || prods.get(x.pack) || null, pack: !!x.pack, fit: list.fit && list.fit[x.key], have: x.card ? full.get(x.key) : true}))}/>` : null}
     ${sheet === "binder" ? html`<${BinderSheet} list=${list} onClose=${() => setSheet(null)} onArrange=${() => { setShow("all"); setArranging(true); setSheet(null); }}/>` : null}
+    ${sheet === "rules" ? html`<${RulesSheet} list=${list} onClose=${() => setSheet(null)}/>` : null}
     ${sheet === "pack" ? html`<${PackPicker} list=${list} onPick=${p => place(newPack(p.id), "pack art")} onClose=${() => setSheet(null)}/>` : null}
     ${sheet === "fit" && picked != null && String(picked).startsWith("pack:") ? html`<${FitSheet} list=${list} slotKey=${picked} p=${prods.get(+String(picked).split(":")[1]) || null}
       onClose=${() => { setSheet(null); setPicked(null); }}/>` : null}
     ${arranging && !sheet ? html`<${ArrangeBar} picked=${picked == null ? null : slots.find(x => x.key === picked)} placing=${placing} onCancel=${() => setPlacing(null)}
       onAddPack=${() => setSheet("pack")} onAddGap=${() => place(newGap(), "empty spot")} onAdjust=${() => setSheet("fit")}
-      onRemove=${() => { const u = saveLayout(list, keys, picked); setUndo(() => u); setPicked(null); }} onAddCopy=${addCopy} onLeave=${() => setPicked(null)}
+      onRemove=${() => { const u = saveLayout(list, keys, picked); setUndo(() => u); setPicked(null); }} onAddCopy=${addCopy} onLeaveOut=${() => { const slot = slots.find(x => x.key === picked); if (slot && slot.card) toast("Left out " + cleanName(slot.card.name), put("lists", Object.assign({}, list, {skip: (list.skip || []).concat(slot.card.id)}))); setPicked(null); }} onLeave=${() => setPicked(null)}
       onUndo=${undo ? () => { undo(); setUndo(null); setPicked(null); } : null} onDone=${endArranging}/>` : null}`;
 }
 
@@ -194,15 +200,26 @@ export function NewSetScreen({kind}) {
   const [all, setAll] = useState([]);
   const [find, setFind] = useState(q.get("code") || "");
   const [name, setName] = useState("");
+  const [rules, setRules] = useState({});
   const info = useDataInfo();
   useEffect(() => { allSets().then(setAll); }, [info.ready]);
   const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button>
     <h1>${kind === "custom" ? "New checklist" : "Start a master set"}</h1></header>`;
   if (kind === "custom") {
-    const make = () => { const id = uid(); put("lists", {id, kind: "custom", name: name.trim() || "My checklist", pids: [], every: [], added: new Date().toISOString()}); go("set/" + id); };
+    const make = () => {
+      const id = uid(), rec = {id, kind: "custom", name: name.trim() || "My checklist", pids: [], every: [], added: new Date().toISOString()};
+      if (hasRules(rules)) rec.rules = rules;
+      put("lists", rec);
+      go("set/" + id);
+    };
     return html`${head}<label class="field"><span>Name it</span><input class="input" value=${name} onInput=${e => setName(e.target.value)} placeholder="Chibi cards" autofocus/></label>
-      <p class="hint">Then add cards to it: one printing, or a card in every rarity it was printed in.</p>
-      <button class="btn btn-ink" type="button" onClick=${make}>Make the checklist</button>`;
+      <div class="field"><span>Start from</span>
+        <div class="seg" role="group" aria-label="Start from">${TEMPLATES.map(t => html`<button type="button" class="chip" key=${t.name} onClick=${() => { setName(t.name); setRules(t.rules); }}>${t.name}</button>`)}</div></div>
+      <p class="hint" style="margin-bottom:18px">Or build your own from card numbers, names and rarities. It keeps itself up to date as new cards come out.</p>
+      <${RulesEditor} rules=${rules} onChange=${setRules}/>
+      <${RulesPreview} rules=${rules}/>
+      <button class="btn btn-ink" type="button" onClick=${make}>Make the checklist</button>
+      <p class="hint">You can add single cards with + afterwards, and change the rules any time.</p>`;
   }
   const t = find.trim().toLowerCase();
   const tracked = new Set(db.lists.filter(l => l.kind === "set").map(l => l.setId));
