@@ -64,6 +64,9 @@ export function topPriceOf(p) {
   return best;
 }
 export async function matchRows(rows) { await ready; return info.ready ? ask("match", {rows}) : rows.map(() => null); }
+// a checklist built from rules: {items, total (printings matched), cards (different cards)}
+export async function ruleCards(rules) { await ready; if (!info.ready) return {items: [], total: 0, cards: 0}; const r = await ask("rules", rules || {}); keep(r.items); return r; }
+export async function rarityCounts() { await ready; return info.ready ? ask("rarities", {}) : []; }
 export async function named(ids) { await ready; return info.ready ? keep(await ask("named", {ids})) : []; }
 
 // The products for these ids, once they're here: a Map, empty until then

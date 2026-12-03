@@ -406,3 +406,16 @@ a{color:inherit}
 .flip-nav .icon-btn:disabled{opacity:.3}
 .flip-next svg{transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){.leaf{transition:none}}
+
+/* checklists built from rules: the editor, what it finds */
+textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4}
+.rules .seg .chip{min-height:36px;padding:0 12px;font-size:.88rem}
+.rules-found{margin:6px 0 18px}
+.rules-found p{margin:0 0 8px;color:var(--ink-2)}
+.rules-found b{color:var(--ink)}
+.rules-peek{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;max-width:520px}
+.rules-peek-card .sleeve{border-radius:4px}
+.rules-peek .stand-in{font-size:.55rem;padding:4px}
+.chip-more{border-style:dashed}
+.rules-line{margin:-6px 0 18px}
+.rules-line .link{margin-left:4px;font-weight:700}
