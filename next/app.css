@@ -198,6 +198,9 @@ a{color:inherit}
 @media (prefers-reduced-motion:reduce){.sheet{animation:none}}
 .sheet-head{position:sticky;top:-8px;z-index:2;display:flex;align-items:center;gap:8px;padding:8px 0 10px;background:var(--case)}
 .sheet-head h2{margin:0;flex:1;font:700 1.45rem/1.1 var(--cond)}
+/* (a sheet as wide as the screen: its close button kept clear of what the phone puts at the screen's edge, like the
+   Duo's clock and battery up its right side) */
+@media (max-width:759px){.sheet-head>.icon-btn:last-child{margin-right:max(0px,calc(env(safe-area-inset-right) - var(--pad)))}}
 .grabber{width:40px;height:5px;border-radius:3px;background:var(--hair);margin:2px auto 6px}
 @media (min-width:760px){.grabber{display:none}}
 
@@ -374,10 +377,10 @@ a{color:inherit}
 .swatch[aria-pressed="true"]{box-shadow:0 0 0 3px var(--case),0 0 0 5px var(--ink)}
 .swatch-none{background:linear-gradient(135deg,transparent 46%,var(--ink-3) 46% 54%,transparent 54%),var(--case)}
 /* a card up close */
-.zoom{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:56px 16px calc(20px + env(safe-area-inset-bottom));
+.zoom{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(56px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
   background:rgba(12,13,16,.94);color:#EDEFF3;overscroll-behavior:contain}
-.zoom-close{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;color:#EDEFF3}
-.zoom-stage{width:min(92vw,calc((100dvh - 230px) * 59 / 86));overflow:hidden;border-radius:14px;touch-action:none;cursor:zoom-in;-webkit-user-select:none;user-select:none}
+.zoom-close{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));color:#EDEFF3}
+.zoom-stage{width:min(92vw,calc((100dvh - 230px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 59 / 86));overflow:hidden;border-radius:14px;touch-action:none;cursor:zoom-in;-webkit-user-select:none;user-select:none}
 .zoom-pic{transition:transform .25s ease}
 .zoom-pic.zoomed{cursor:grab}
 .zoom-pic .sleeve{border-radius:14px}
