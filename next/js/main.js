@@ -14,6 +14,7 @@ import {HuntScreen} from "./screens/hunt.js";
 import {ShopScreen} from "./screens/shop.js";
 import {MarketScreen, SetMarketScreen} from "./screens/market.js";
 import {InsightsScreen} from "./screens/insights.js";
+import {ScansScreen} from "./screens/scans.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
 
@@ -24,7 +25,7 @@ const parse = () => {
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", insights: "cards", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -49,6 +50,7 @@ function Screen({r}) {
     case "shop": return html`<${ShopScreen} view=${r.a}/>`;
     case "market": return r.a ? html`<${SetMarketScreen} id=${r.a}/>` : html`<${MarketScreen}/>`;
     case "settings": return html`<${SettingsScreen}/>`;
+    case "scans": return html`<${ScansScreen}/>`;
     case "insights": return html`<${InsightsScreen} view=${r.a}/>`;
     default: return html`<${CardsScreen}/>`;
   }

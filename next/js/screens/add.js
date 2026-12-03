@@ -62,6 +62,7 @@ export function AddScreen({q}) {
     ${!info.ready ? html`<p class="hint">${info.error ? "The card list couldn't load (" + info.error + "). Check the connection and reopen Card Vault." : "Loading the card list…"}</p>` : null}
     ${res.sets.length ? html`<div class="seg" style="margin:0 0 16px">${res.sets.map(s => html`<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href=${"#/new-set/set?code=" + encodeURIComponent(s.code) + "&id=" + s.id}>${s.code}: ${s.name}</a>`)}</div>` : null}
     ${text.trim() && !busy && info.ready && !res.items.length ? html`<p class="hint">Nothing matches “${text.trim()}”. Try fewer words, or the code under the card's picture.</p>` : null}
+    ${!text.trim() && !forShop ? html`<p class="hint"><a href="#/scans">Add photos of your cards from scans</a></p>` : null}
     <div class="cards" style="--cols:var(--add-cols,3)">
       ${res.items.map(p => html`<button type="button" class="tile" key=${p.id} onClick=${() => setPick(p)}>
         <${Sleeve} p=${p}/>
