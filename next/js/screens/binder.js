@@ -4,7 +4,8 @@
 //   layout  the pockets in order: a card's product id, "copy:<product id>:<k>" an extra copy of it (decoration: a
 //           second field center, say), "pack:<product id>:<k>" a pack's art, "gap:<k>" an empty spot
 //   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
-import {html, useState, useEffect, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl} from "../ui.js";
+//   view    "flip": shown like a binder, two pages at a time (otherwise the pages go down the screen)
+import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl} from "../ui.js";
 import {put} from "../store.js";
 import {sets as allSets, setMarket, search} from "../data.js";
 
@@ -162,6 +163,7 @@ export function FitSheet({list, slotKey, p, onClose}) {
 export function BinderSheet({list, onClose, onArrange}) {
   const per = perOf(list);
   const setPer = n => put("lists", Object.assign({}, list, {per: n}));
+  const setView = v => put("lists", Object.assign({}, list, {view: v}));
   const reset = () => {
     const o = Object.assign({}, list);
     delete o.layout;
@@ -174,6 +176,10 @@ export function BinderSheet({list, onClose, onArrange}) {
       <div class="sheet-head"><h2 id="binderTitle">Binder</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
       <div class="field"><span>Pockets on a page</span>
         <div class="seg" role="group" aria-label="Pockets on a page">${PAGE_SIZES.map(n => html`<button type="button" class="chip" aria-pressed=${per === n} onClick=${() => setPer(n)}>${n}</button>`)}</div></div>
+      <div class="field"><span>Show the pages</span>
+        <div class="seg" role="group" aria-label="Show the pages">
+          <button type="button" class="chip" aria-pressed=${list.view !== "flip"} onClick=${() => setView("scroll")}>Down the screen</button>
+          <button type="button" class="chip" aria-pressed=${list.view === "flip"} onClick=${() => setView("flip")}>Flip like a binder</button></div></div>
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
       <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket.</p>
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
@@ -322,4 +328,88 @@ export function dragPocket(e, onDrop) {
   addEventListener("pointermove", move, {passive: false});
   addEventListener("pointerup", up);
   addEventListener("pointercancel", finish);
+}
+
+// ---------- flipping through like a real binder: the inside cover and page 1, then two pages at a time, to the back
+// cover. Arrows, a swipe, or the arrow keys turn the page. ----------
+const FLIP_MS = 520;
+// a binder's spreads for n pages: [[left, right]], each a page (from 0) or "cover", an inside cover
+export function spreadsOf(n) {
+  const out = [["cover", n ? 0 : "cover"]];
+  for (let i = 1; i < n; i += 2) out.push([i, i + 1 < n ? i + 1 : "cover"]);
+  return out;
+}
+export function spreadName([l, r]) {
+  if (l === "cover" && r === "cover") return "An empty binder";
+  if (l === "cover") return "Inside cover and page " + (r + 1);
+  if (r === "cover") return "Page " + (l + 1) + " and the back cover";
+  return "Pages " + (l + 1) + " and " + (r + 1);
+}
+const eatNextClick = () => {
+  const eat = c => { c.stopPropagation(); c.preventDefault(); };
+  addEventListener("click", eat, true);
+  setTimeout(() => removeEventListener("click", eat, true), 0);
+};
+export function FlipBinder({pages, per, cols, pocket}) {
+  const spreads = spreadsOf(pages.length);
+  const [at, setAt] = useState(0);
+  const [turn, setTurn] = useState(null);          // a page turning: {dir: 1 forward, -1 back; go: under way}
+  const s = Math.min(at, spreads.length - 1), swipe = useRef(null), flipRef = useRef(null);
+  // (the spread's shape: two pages of card-shaped pockets, so it fits the screen the way a binder would)
+  const rows = Math.ceil(per / cols), pw = cols * 59 + (cols - 1) * 5 + 14, ph = rows * 86 + (rows - 1) * 5 + 14;
+  const flip = dir => {
+    const to = s + dir;
+    if (turn || to < 0 || to >= spreads.length) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) setAt(to);
+    else setTurn({dir, go: false});
+  };
+  flipRef.current = flip;
+  useEffect(() => {
+    if (!turn) return;
+    if (!turn.go) {
+      let r = requestAnimationFrame(() => { r = requestAnimationFrame(() => setTurn({dir: turn.dir, go: true})); });
+      return () => cancelAnimationFrame(r);
+    }
+    const t = setTimeout(() => { setAt(s + turn.dir); setTurn(null); }, FLIP_MS);
+    return () => clearTimeout(t);
+  }, [turn]);
+  useEffect(() => {
+    const key = e => {
+      if (e.target.closest && e.target.closest("input,textarea,select,.sheet")) return;
+      if (e.key === "ArrowRight") flipRef.current(1);
+      else if (e.key === "ArrowLeft") flipRef.current(-1);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+  const down = e => { swipe.current = {x: e.clientX, y: e.clientY, id: e.pointerId}; };
+  const up = e => {
+    const w = swipe.current;
+    swipe.current = null;
+    if (!w || w.id !== e.pointerId) return;
+    const dx = e.clientX - w.x, dy = e.clientY - w.y;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) { eatNextClick(); flip(dx < 0 ? 1 : -1); }
+  };
+  const side = (pg, where) => {
+    if (pg === "cover") return html`<div class=${"fside cover-in " + where}></div>`;
+    const slots = pages[pg] || [], fill = [];
+    for (let i = slots.length; i < per; i++) fill.push(html`<div class="pocket pocket-gap filler" key=${"f" + i}><div class="sleeve"></div></div>`);
+    return html`<div class=${"fside fpage " + where}><div class="pockets">${slots.map(pocket)}${fill}</div><span class="fpage-n">${pg + 1}</span></div>`;
+  };
+  let L = spreads[s][0], R = spreads[s][1], leaf = null;
+  if (turn && turn.dir > 0) { R = spreads[s + 1][1]; leaf = ["fwd", side(spreads[s][1], "right"), side(spreads[s + 1][0], "left")]; }
+  if (turn && turn.dir < 0) { L = spreads[s - 1][0]; leaf = ["back", side(spreads[s][0], "left"), side(spreads[s - 1][1], "right")]; }
+  // (a page's margin and the gaps between pockets, as parts of the spread's width: cqw)
+  const u = n => (n / (2 * pw) * 100).toFixed(3) + "cqw";
+  return html`<div class="flip" style=${"--cols:" + cols + ";--ratio:" + (2 * pw / ph).toFixed(3) + ";--fpad:" + u(7) + ";--fgap:" + u(5)}>
+    <div class="spread" onPointerDown=${down} onPointerUp=${up} onPointerCancel=${() => { swipe.current = null; }} onDragStart=${e => e.preventDefault()}>
+      ${side(L, "left")}${side(R, "right")}
+      ${leaf ? html`<div class=${"leaf " + leaf[0] + (turn.go ? " go" : "")}><div class="face">${leaf[1]}</div><div class="face rear">${leaf[2]}</div></div>` : null}
+      <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <div class="flip-nav">
+      <button class="icon-btn" type="button" aria-label="Turn back a page" disabled=${s === 0 || !!turn} onClick=${() => flip(-1)}><${Icon} name="back"/></button>
+      <span class="flip-at" aria-live="polite">${spreadName(spreads[s])}</span>
+      <button class="icon-btn flip-next" type="button" aria-label="Turn the page" disabled=${s >= spreads.length - 1 || !!turn} onClick=${() => flip(1)}><${Icon} name="back"/></button>
+    </div></div>`;
 }
