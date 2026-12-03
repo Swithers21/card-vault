@@ -2,9 +2,10 @@
 """Card pictures for the cards TCGplayer has no photo of yet (a new set, a promo), for the Card Vault website.
 
 The daily GitHub workflow runs this after update_tcgplayer_data.py. It reads tcgplayer-data.js, finds the cards with
-no TCGplayer photo in any printing, looks them up on YGOPRODeck and downloads each one's small picture into
+no TCGplayer photo in any printing, looks them up on YGOPRODeck and downloads each one's full-size picture into
 card-images/<name key>.jpg, which the workflow publishes with the website. The website shows it in place of the
-missing photo, marked "Similar photo".
+missing photo, marked "Similar photo". (Pictures kept from before, YGOPRODeck's small ones, are swapped for the
+full-size ones, a few hundred a day.)
 
 YGOPRODeck asks apps to download each picture once and keep their own copy instead of loading pictures from its site,
 so that is what this does: the workflow keeps the card-images folder between runs, a picture is never downloaded
@@ -126,8 +127,9 @@ def api(params):
 
 
 def picture_url(card):
+    """The card's full-size picture (its small one if that's all there is)."""
     images = card.get("card_images") or []
-    url = (images[0].get("image_url_small") or images[0].get("image_url") or "") if images else ""
+    url = (images[0].get("image_url") or images[0].get("image_url_small") or "") if images else ""
     return url if url.startswith("https://") or url.startswith(API_ORIGIN + "/") else ""
 
 
@@ -170,9 +172,14 @@ def run(data_path=DATA_FILE, out_dir=OUT_DIR):
     def have(key):
         return os.path.exists(os.path.join(out_dir, key + ".jpg"))
 
+    def small(key):   # (kept from before full-size pictures were asked for)
+        return have(key) and not index.get(key, {}).get("full")
+
     todo = [key for key in sorted(needed)
             if not have(key) and not (index.get(key, {}).get("miss") and now - index[key]["miss"] < RETRY_MISSES_DAYS * 86400)]
-    say("%d cards have no TCGplayer photo; %d pictures kept already, %d to look up." % (len(needed), sum(1 for k in needed if have(k)), len(todo)))
+    todo += [key for key in sorted(needed) if small(key)]
+    say("%d cards have no TCGplayer photo; %d pictures kept already (%d small ones to swap for full size), %d to look up."
+        % (len(needed), sum(1 for k in needed if have(k)), sum(1 for k in needed if small(k)), len(todo)))
 
     downloads = 0
     found = {}
@@ -195,7 +202,7 @@ def run(data_path=DATA_FILE, out_dir=OUT_DIR):
                 continue
             for card in api({"fname": words[0]}):
                 ck = name_key(card.get("name", ""))
-                if ck in needed and ck not in found and not have(ck) and picture_url(card):
+                if ck in needed and ck not in found and (not have(ck) or small(ck)) and picture_url(card):
                     found[ck] = card
         # 3) each picture, once
         for k in todo:
@@ -204,12 +211,13 @@ def run(data_path=DATA_FILE, out_dir=OUT_DIR):
                 break
             card = found.get(k)
             if not card:
-                index[k] = {"miss": now}
-                continue
+                if not have(k):
+                    index[k] = {"miss": now}
+                continue   # (a small one YGOPRODeck can't be asked about now: kept as it is)
             if download(picture_url(card), os.path.join(out_dir, k + ".jpg")):
-                index[k] = {"id": card.get("id"), "t": now}
+                index[k] = {"id": card.get("id"), "t": now, "full": True}
                 downloads += 1
-            else:
+            elif not have(k):
                 index[k] = {"miss": now}
     except (OSError, RuntimeError, ValueError) as error:
         say("Stopped early: %s" % error)
@@ -217,8 +225,8 @@ def run(data_path=DATA_FILE, out_dir=OUT_DIR):
         with open(index_file + ".tmp", "w", encoding="utf-8") as handle:
             json.dump(index, handle, separators=(",", ":"))
         os.replace(index_file + ".tmp", index_file)
-    say("Downloaded %d new pictures, removed %d no longer needed; %d cards still without a picture."
-        % (downloads, removed, sum(1 for k in needed if not have(k))))
+    say("Downloaded %d pictures, removed %d no longer needed; %d cards still without a picture, %d small ones still to swap."
+        % (downloads, removed, sum(1 for k in needed if not have(k)), sum(1 for k in needed if small(k))))
     return 0
 
 

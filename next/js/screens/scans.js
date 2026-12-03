@@ -7,7 +7,7 @@ import {useDb} from "../store.js";
 import {search} from "../data.js";
 import {ownPhoto, savePhoto} from "../photos.js";
 import {back} from "../nav.js";
-import {Cropper, readPicture, OUT_W, OUT_H} from "./photo.js";
+import {Cropper, readPicture, dropFull, OUT_W, OUT_H} from "./photo.js";
 import {findCards, viewFor} from "../scan.js";
 
 const SCAN_SIDE = 3200;   // (a whole scanner's glass of cards, kept this big: each card still big enough to keep)
@@ -36,6 +36,7 @@ export function ScansScreen() {
       } catch (e) { toast("Card Vault can't open " + list[i].name + " as a picture: skipped"); }
     }
     setBusy(false);
+    if (scan) dropFull(scan.src);   // (the scan before, full size: let go)
     if (next) { setFileAt(next.file); setScan(next); } else { setScan(null); setDone(true); }
   };
   const choose = list => {
