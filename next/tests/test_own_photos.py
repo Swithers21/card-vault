@@ -86,6 +86,7 @@ PIXEL = """async ([pid, x, y]) => {
   const bmp = await createImageBitmap(await (await fetch(url)).blob());
   const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
   const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+  x = Math.round(x * bmp.width / 590); y = Math.round(y * bmp.height / 860);   // (spots given on a 590 x 860 card)
   return [bmp.width, bmp.height, Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3))];
 }"""
 # (a photo saved straight away, of one colour)
@@ -164,9 +165,10 @@ class OwnPhotos(unittest.TestCase):
         self.assertEqual(page.locator(".slab .similar-tag").inner_text(), "Your photo")
         recs = page.evaluate("window.cvn.store.db.photos.map(r => [r.id, r.pid, r.file, r.number])")
         self.assertEqual(recs, [["ph102", 102, None, "CORI-EN027"]])
-        # the picture kept is card-shaped, 590 x 860, and lined up as it was: red on the left, blue on the right
+        # the picture kept is card-shaped, 1180 x 1720 (sharp right across the Duo), and lined up as it was: red on the
+        # left, blue on the right
         w, h, left = page.evaluate(PIXEL, [102, 100, 430])
-        self.assertEqual([w, h], [590, 860])
+        self.assertEqual([w, h], [1180, 1720])
         self.assertTrue(near(left, (220, 20, 20)), left)
         self.assertTrue(near(page.evaluate(PIXEL, [102, 490, 430])[2], (20, 40, 220)))
         # in a master set's binder too, and after opening the app again

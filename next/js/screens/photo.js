@@ -6,8 +6,13 @@ import {ownPhoto, savePhoto, removePhoto} from "../photos.js";
 import {syncOn} from "../sync.js";
 import {findCards, viewFor} from "../scan.js";
 
-export const OUT_W = 590, OUT_H = 860;   // (the picture kept: a Yu-Gi-Oh! card is 59 x 86 mm)
-const MAX_SIDE = 2000;                   // (a big camera photo is made this small first: quick to move about on a phone)
+export const OUT_W = 1180, OUT_H = 1720; // (the picture kept: a Yu-Gi-Oh! card is 59 x 86 mm; sharp right across the Duo's
+                                         // screen when it's seen up close)
+const QUALITY = 0.92;                    // (JPEG: fine detail kept)
+const MAX_SIDE = 2000;                   // (a big camera photo is lined up on a copy this small: quick to move about on a
+                                         // phone; it's saved from the photo itself, full size)
+const FULL_MAX = 40e6;                   // (a photo up to this many pixels is read full size to save from: a scanner's
+                                         // whole glass at 600 dpi is 36 million)
 const ZMIN = 0.5, ZMAX = 10;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -29,6 +34,24 @@ export async function readPicture(file, max = MAX_SIDE) {
   c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   if (img.close) img.close();
+  c.original = {file, w, h};   // (to save from, full size)
+  return c;
+}
+// the picture full size, to save from (read once, kept with its copy till dropFull): a copy made smaller than the photo
+// itself, of a photo not too big to read whole; otherwise (or if it won't read) the copy
+export function fullOf(src) {
+  const o = src.original;
+  if (!o || src.width >= o.w || o.w * o.h > FULL_MAX || typeof createImageBitmap !== "function") return Promise.resolve(src);
+  if (!src.full) src.full = createImageBitmap(o.file, {imageOrientation: "from-image"})
+    .then(b => Math.abs(b.width / b.height - src.width / src.height) < 0.01 ? b : (b.close(), src), () => src);
+  return src.full;
+}
+export function dropFull(src) { if (src && src.full) { src.full.then(b => { if (b !== src && b.close) b.close(); }); src.full = null; } }
+// the picture kept: the frame's view drawn from the picture full size
+export async function renderPhoto(src, v) {
+  const c = document.createElement("canvas");
+  c.width = OUT_W; c.height = OUT_H;
+  drawInto(c.getContext("2d"), OUT_W, OUT_H, await fullOf(src), v);
   return c;
 }
 
@@ -72,7 +95,7 @@ export function PhotoSheet({p, onClose}) {
     try { const c = await readPicture(f); setStart(startView(c)); setSrc(c); } catch (x) { setErr("Card Vault can't open that file as a picture. Try a JPEG or PNG."); }
     setBusy(false);
   };
-  const save = blob => { savePhoto(p, blob); toast("Saved your photo of " + cleanName(p.name)); onClose(); };
+  const save = blob => { savePhoto(p, blob); toast("Saved your photo of " + cleanName(p.name)); dropFull(src); onClose(); };
   const drop = () => { toast("Removed your photo", removePhoto(p)); onClose(); };
   const find = "https://yugipedia.com/index.php?search=" + encodeURIComponent(p.number || cleanName(p.name));
   return html`<div class="scrim" onClick=${onClose}></div>
@@ -81,7 +104,7 @@ export function PhotoSheet({p, onClose}) {
       <div class="sheet-head"><h2 id="photoTitle">${src ? "Line up the card" : mine ? "Your photo" : "Add your photo"}</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
       <input type="file" accept="image/*" capture="environment" hidden ref=${camera} onChange=${chosen}/>
       <input type="file" accept="image/*" hidden ref=${files} onChange=${chosen} data-photo-file/>
-      ${src ? html`<${Cropper} src=${src} start=${start} onSave=${save} onAgain=${() => setSrc(null)}/>` : html`
+      ${src ? html`<${Cropper} src=${src} start=${start} onSave=${save} onAgain=${() => { dropFull(src); setSrc(null); }}/>` : html`
         <p class="hint" style="margin-top:0">${[cleanName(p.name), p.number, labelOf(p)].filter(Boolean).join(" · ")}</p>
         ${mine ? html`<div class="photo-now"><img src=${mine} alt="Your photo of this card"/></div>` : null}
         <p class="hint">Take a photo of your copy, or choose a picture of this exact printing. It's the picture Card Vault shows for it everywhere${syncOn() ? ", on your other devices too" : ""}.</p>
@@ -138,11 +161,11 @@ export function Cropper({src, start, onSave, onAgain, saveLabel, canSave = true,
   const turn = () => setV(o => ({z: 1, x: 0, y: 0, r: (o.r + 1) % 4, a: 0}));
   // (upside down: the same card, the same size, turned round the frame's middle)
   const flip = () => setV(o => Object.assign({}, o, {r: (o.r + 2) % 4, x: -o.x, y: -o.y}));
-  const save = () => {
-    const c = document.createElement("canvas");
-    c.width = OUT_W; c.height = OUT_H;
-    drawInto(c.getContext("2d"), OUT_W, OUT_H, src, v);
-    c.toBlob(b => { if (b) onSave(b); else toast("Couldn't save that photo. Try again."); }, "image/jpeg", 0.86);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    const c = await renderPhoto(src, v);
+    c.toBlob(b => { setSaving(false); if (b) onSave(b); else toast("Couldn't save that photo. Try again."); }, "image/jpeg", QUALITY);
   };
   return html`<div class="crop" ref=${box}>
       <canvas ref=${cv} class="crop-canvas" tabindex="0" role="img" aria-label="Your picture in a card-shaped frame. Drag or use the arrow keys to move it; pinch, scroll or use the slider to zoom."
@@ -151,7 +174,7 @@ export function Cropper({src, start, onSave, onAgain, saveLabel, canSave = true,
     <p class="hint">Move the picture until the card's edges meet the frame's.</p>
     <label class="field"><span>Zoom</span><input type="range" min=${ZMIN} max=${Math.max(4, Math.ceil(((start && start.z) || 1) * 1.5))} step="0.01" value=${v.z} aria-label="Zoom" onInput=${e => zoomTo(+e.target.value)}/></label>
     ${children}
-    <div class="btn-row"><button class="btn btn-ink" type="button" disabled=${!canSave} onClick=${save}>${saveLabel || "Save photo"}</button>
+    <div class="btn-row"><button class="btn btn-ink" type="button" disabled=${!canSave || saving} onClick=${save}>${saving ? "Saving…" : saveLabel || "Save photo"}</button>
       <button class="btn" type="button" onClick=${flip}>Upside down</button>
       <button class="btn" type="button" onClick=${turn}>Turn</button>
       ${onAgain ? html`<button class="btn btn-quiet" type="button" onClick=${onAgain}>Pick another</button>` : null}</div>`;

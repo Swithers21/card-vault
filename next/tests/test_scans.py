@@ -52,6 +52,7 @@ PIXEL = """async ([pid, x, y]) => {
   const bmp = await createImageBitmap(await (await fetch(url)).blob());
   const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
   const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+  x = Math.round(x * bmp.width / 590); y = Math.round(y * bmp.height / 860);   // (spots given on a 590 x 860 card)
   return Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3));
 }"""
 

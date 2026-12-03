@@ -49,15 +49,21 @@ export const labelOf = p => !p ? "" : p.tag === "center" ? "Field center" : p.ta
 let IMG = null;
 try { IMG = localStorage.getItem("cvn.img"); } catch (e) { /* (storage off) */ }
 const tcgImg = (id, s) => IMG ? IMG.replace("{id}", id).replace("{size}", s) : "https://tcgplayer-cdn.tcgplayer.com/product/" + id + "_" + s + ".jpg";
+// TCGplayer's sizes of a photo, the sharpest a picture needs first (then smaller ones, in case): "s" for up to 200
+// pixels across on the screen (its 200w), "m" up to 400 (400w), "l" bigger (its photo as it was sent, up to 1000 tall:
+// in_1000x1000). "big": "l". (Pixels: the screen's own, so a sharp screen asks for more.)
+const SIZES = {s: ["200w"], m: ["400w", "200w"], l: ["in_1000x1000", "400w", "200w"]};
+export const sizeFor = px => px <= 210 ? "s" : px <= 420 ? "m" : "l";
 // the pictures to try for a printing, in order: [[address, similar?, yours?]]. Your own photo of it, if you added one
-// (photos.js); its own TCGplayer photo (the big one first, if asked for); for one TCGplayer has no photo of, another
+// (photos.js); its own TCGplayer photo (as sharp as it's shown: size); for one TCGplayer has no photo of, another
 // product's (data.js: p.alt) then the copy of the card's picture kept with the site (p.pkey: YGOPRODeck's, for cards no
 // printing of which has a photo yet), "similar" photos. If none loads, a drawn stand-in.
 let ownPhoto = () => null;
 export const setOwnPhotos = f => { ownPhoto = f; };
 export function photosOf(p, size) {
   if (!p) return [];
-  const out = [], add = (id, similar) => { if (size === "big") out.push([tcgImg(id, "in_1000x1000"), similar]); out.push([tcgImg(id, "200w"), similar]); };
+  const sizes = SIZES[size === "big" ? "l" : size] || SIZES.m;
+  const out = [], add = (id, similar) => { for (const s of sizes) out.push([tcgImg(id, s), similar]); };
   const mine = ownPhoto(p.id);
   if (mine) out.push([mine, false, true]);
   if (!p.noPhoto) add(p.id, false);
@@ -69,20 +75,42 @@ export function imgUrl(p, size) { const l = photosOf(p, size); return l.length ?
 export const tcgplayerUrl = p => "https://www.tcgplayer.com/product/" + p.id;
 
 // A card in its sleeve, with its foil. p: a product from data.js
+// (every sleeve's size on the screen, watched by one watcher)
+let watcher = null;
+const watching = new Map();
+function watchWidth(el, f) {
+  if (typeof ResizeObserver !== "function") return () => {};
+  if (!watcher) watcher = new ResizeObserver(es => { for (const e of es) { const g = watching.get(e.target); if (g) g(e.contentRect.width); } });
+  watching.set(el, f);
+  watcher.observe(el);
+  return () => { watching.delete(el); watcher.unobserve(el); };
+}
+const RANK = {s: 1, m: 2, l: 3};
 export function Sleeve({p, size, qty, eager}) {
-  // (a big picture TCGplayer doesn't have: its small one; no picture at all: the card's name and code)
+  // (as sharp a photo as it's shown: measured before it's first drawn, sharper if it grows (the phone turned, say),
+  // never asked for again smaller)
+  const box = useRef(null);
+  const [need, setNeed] = useState(size === "big" ? "l" : null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || need === "l") return;
+    const f = w => { const k = sizeFor(w * (window.devicePixelRatio || 1)); setNeed(o => !o || RANK[k] > RANK[o] ? k : o); };
+    f(el.getBoundingClientRect().width);
+    return watchWidth(el, f);
+  }, []);
+  // (a big picture TCGplayer doesn't have: its smaller one; no picture at all: the card's name and code)
   // (which picture it's on, kept with the printing it's for: showing another card starts again from its own photo)
-  // (and with its first picture: a photo of your own added or taken away starts again too)
+  // (and with its first picture: a photo of your own added or taken away, or a sharper size, starts again too)
   const [at, setAt] = useState({id: null, n: 0});
   const foil = p ? foilOf(p.rarity) : "";
-  const list = photosOf(p, size), first = list.length ? list[0][0] : "", n = p && at.id === p.id && at.first === first ? at.n : 0, cur = list[n], src = cur ? cur[0] : null;
+  const list = need ? photosOf(p, need) : [], first = list.length ? list[0][0] : "", n = p && at.id === p.id && at.first === first ? at.n : 0, cur = list[n], src = cur ? cur[0] : null;
   const setTries = () => setAt({id: p.id, first, n: n + 1});
   const sealed = p && p.kind === "sealed";
-  return html`<div class=${"sleeve" + (sealed ? " sealed" : foil ? " foil foil-" + foil : "")}>
+  return html`<div ref=${box} class=${"sleeve" + (sealed ? " sealed" : foil ? " foil foil-" + foil : "")}>
     ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="291" onError=${setTries}/>` : null}
     ${src && cur[1] && size === "big" ? html`<span class="similar-tag">Similar photo</span>` : null}
     ${src && cur[2] && size === "big" ? html`<span class="similar-tag">Your photo</span>` : null}
-    ${p && !src ? html`<span class="stand-in">${cleanName(p.name)}<br/>${p.number}</span>` : null}
+    ${p && need && !src ? html`<span class="stand-in">${cleanName(p.name)}<br/>${p.number}</span>` : null}
     ${qty > 1 ? html`<span class="qty-badge">×${qty}</span>` : null}
   </div>`;
 }
@@ -140,6 +168,7 @@ export function useWidth(ref) {
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
     if (!ref.current) return;
+    setW(Math.round(ref.current.getBoundingClientRect().width));
     const ro = new ResizeObserver(e => setW(Math.round(e[0].contentRect.width)));
     ro.observe(ref.current);
     return () => ro.disconnect();
@@ -183,7 +212,8 @@ export function CardGrid({items, renderItem, min, keyOf}) {
     return () => { removeEventListener("scroll", on); removeEventListener("resize", on); cancelAnimationFrame(raf); };
   }, [big, rowH, rows, cols]);
   const [a, b] = big && rowH ? win : [0, rows];
-  const shown = items.slice(a * cols, b * cols);
+  // (nothing drawn till the grid's width is known: each card's picture is sized to its tile)
+  const shown = w ? items.slice(a * cols, b * cols) : [];
   // (no rows drawn: as tall as when they are, one gap fewer than rows)
   let above = a * rowH, below = (rows - b) * rowH;
   if (a === b) { const all = Math.max(0, rows * rowH - gap.current); above = Math.min(above, all); below = all - above; }
