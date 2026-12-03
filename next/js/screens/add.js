@@ -11,6 +11,16 @@ import {back} from "../nav.js";
 const NEW_PLACE = "\u0000new";
 export const placesOf = items => [...new Set(items.map(x => String(x.place || "").trim()).filter(Boolean))]
   .sort((a, b) => a.localeCompare(b, "en", {sensitivity: "base", numeric: true}));
+// The code on your copy, when it isn't the printing's: an old European print (LOB-E045 for LOB-045), one in another
+// language (MRD-G065), and so on; shown for that copy instead of the printing's own. ("" when it's the same.)
+export const printCode = t => String(t || "").trim().toUpperCase().replace(/\s+/g, "");
+export function PrintCode({value, onChange, number}) {
+  const [open, setOpen] = useState(!!value);
+  return open ? html`<label class="field"><span>Code on your card</span>
+      <input class="input" value=${value} placeholder=${"If it isn't " + (number || "the printing's") + ", like LOB-E045"} autocapitalize="characters" spellcheck="false"
+        onInput=${e => onChange(e.target.value)}/></label>`
+    : html`<p class="hint" style="margin:-4px 0 14px"><button class="link" type="button" onClick=${() => setOpen(true)}>A different code on your card? (a European print, another language…)</button></p>`;
+}
 let pickerN = 0;
 export function PlacePicker({value, onChange, label, placeholder}) {
   const store = useDb();
@@ -82,14 +92,16 @@ export function AddSheet({p, forShop, onClose}) {
   const [qty, setQty] = useState(1);
   const [paid, setPaid] = useState("");
   const [place, setPlace] = useState(forShop ? (last.shopPlace || "") : (last.place || ""));
+  const [print, setPrint] = useState("");
   const pr = priceOf(p, ed);
   const ref = useRef(null);
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   const add = () => {
     const each = paid === "" ? null : round2(Math.max(0, +paid));
-    const same = store.items.find(x => x.pid === p.id && x.ed === ed && x.cond === cond && (x.place || "") === place.trim() && !!x.stock === !!forShop && x.paid === each);
+    const code = printCode(print) === String(p.number || "").toUpperCase() ? "" : printCode(print);
+    const same = store.items.find(x => x.pid === p.id && x.ed === ed && x.cond === cond && (x.place || "") === place.trim() && !!x.stock === !!forShop && x.paid === each && (x.print || "") === code);
     const rec = same ? Object.assign({}, same, {qty: same.qty + qty})
-      : {id: uid(), pid: p.id, ed, cond, qty, paid: each, place: place.trim(), stock: !!forShop, note: "", added: new Date().toISOString()};
+      : Object.assign({id: uid(), pid: p.id, ed, cond, qty, paid: each, place: place.trim(), stock: !!forShop, note: "", added: new Date().toISOString()}, code ? {print: code} : {});
     const undo = put("items", rec);
     setSetting("lastAdd", Object.assign({}, last, {ed, cond}, forShop ? {shopPlace: place.trim()} : {place: place.trim()}));
     toast("Added " + cleanName(p.name) + (qty > 1 ? " ×" + qty : "") + (forShop ? " to the shop" : ""), undo);
@@ -112,6 +124,8 @@ export function AddSheet({p, forShop, onClose}) {
       </div>
       <${PlacePicker} value=${place} onChange=${setPlace} label=${forShop ? "Where it's kept (optional)" : "Where it's kept, like a binder (optional)"}
         placeholder=${forShop ? "Like Shop box" : "Like CORI binder"}/>
+      ${p.kind !== "sealed" && !p.twinOf ? html`<${PrintCode} value=${print} onChange=${setPrint} number=${p.number}/>` : null}
+      ${p.twinOf ? html`<p class="hint" style="margin:-4px 0 14px">A European print: its photo and price are the North American card's (${p.twinNumber}).</p>` : null}
       <button class="btn btn-ink btn-block" type="button" onClick=${add}>${forShop ? "Add to shop stock" : "Add to collection"}${qty > 1 ? " (" + qty + ")" : ""}</button>
     </div>`;
 }

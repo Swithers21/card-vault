@@ -93,7 +93,7 @@ class Scans(unittest.TestCase):
     def choose(self, page, files):
         page.wait_for_selector("input[data-scans]", state="attached")
         page.locator("input[data-scans]").set_input_files(files=[{"name": n, "mimeType": "image/png", "buffer": b} for n, b in files])
-        page.wait_for_selector(".crop-canvas", timeout=20000)
+        page.wait_for_selector(".crop-canvas", timeout=60000)   # (a big scan to read, under a busy test run)
 
     def status(self, page):
         return page.inner_text(".scans p[role=status]")

@@ -14,6 +14,7 @@ let setCodes = new Map();
 let tagOf = null;        // row -> 0, or 1 a token, 2 a field center card
 let linked = [];         // set -> rows filed elsewhere that belong with it (its field centers, an old set's promos)
 let homeOf = new Map();  // such a row -> the set it belongs with
+let twinOf = new Map();  // a European print's row (build_data.py: MRD-E065) -> its North American card's
 // photos for printings TCGplayer has none of (photosFor): a card's name -> its printings with a photo; a sealed
 // product's name without its print run ("[1st Edition]") -> those with a photo
 let photoKeyOf = null, sealedKeyOf = null, cardPhotos = new Map(), sealedPhotos = new Map();
@@ -77,6 +78,8 @@ async function load({known}) {
     const i = at.get(gid);
     if (i != null) for (const id of ids) if (byId.has(id)) { linked[i].push(byId.get(id)); homeOf.set(byId.get(id), i); }
   }
+  twinOf = new Map();
+  for (const [t, na] of Object.entries(C.twins || {})) if (byId.has(+t) && byId.has(na)) twinOf.set(byId.get(+t), byId.get(na));
   photoKeyOf = C.names.map(photoKey);
   sealedKeyOf = C.names.map(nm => photoKey(String(nm).replace(/\[[^\]]*\]/g, " ")));
   cardPhotos = new Map(); sealedPhotos = new Map();
@@ -139,8 +142,10 @@ function placeOf(r) {
   const c = C.cards;
   if ((c.kind[r] & 3) === 1) return 9;
   if (tagOf[r]) return 1 + tagOf[r];
-  const num = String(c.num[r] || ""), code = String(C.sets[c.set[r]][2] || "");
-  return !num || (code && num.toUpperCase().startsWith(code.toUpperCase() + "-") && /-[A-Z]{0,2}\d+[A-Z]?$/i.test(num)) ? 0 : 1;
+  // (its set's own numbering: "CORI-EN001" in CORI; "MRD-E065" in MRD-E, a code with its region in it)
+  const num = String(c.num[r] || ""), code = String(C.sets[c.set[r]][2] || ""), U = num.toUpperCase(), K = code.toUpperCase();
+  const rest = code && U.startsWith(K) ? U.slice(K.length) : null;
+  return !num || (rest != null && (/^-[A-Z]{0,2}\d+[A-Z]?$/.test(rest) || (/-[A-Z]$/.test(K) && /^\d+[A-Z]?$/.test(rest)))) ? 0 : 1;
 }
 function binderOrder(a, b) {
   const c = C.cards;
@@ -154,11 +159,15 @@ function product(r) {
     rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], tag: TAGS[tagOf[r]], goesWith: homeOf.has(r) ? C.sets[homeOf.get(r)][1] : undefined,
     goesWithDate: homeOf.has(r) ? C.sets[homeOf.get(r)][3] : undefined,
     noPhoto: !!(k & 4), prices};
-  // (no TCGplayer photo: others to show, then the copy of the card's picture kept with the site)
+  // (no TCGplayer photo: others to show, then the copy of the card's picture kept with the site; a European print: its
+  // North American card's first)
   if (k & 4) {
     out.alt = photosFor(r);
+    if (twinOf.has(r)) { const na = twinOf.get(r); if (!(c.kind[na] & 4)) out.alt = [c.id[na]].concat(out.alt.filter(x => x !== c.id[na])); }
     if (!out.alt.length && (k & 3) !== 1) out.pkey = photoKeyOf[c.name[r]];
   }
+  // (a European print: which card its photo and price are; TCGplayer doesn't list European prints)
+  if (twinOf.has(r)) { out.twinOf = c.id[twinOf.get(r)]; out.twinNumber = c.num[twinOf.get(r)]; }
   return out;
 }
 let SETS = null;
@@ -171,7 +180,7 @@ function search({q, limit = 80, cards = false}) {
   const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1)) { seen.add(r); out.push(r); } };
   // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001", "BETB-ENSP1", "betb sp1" (every way of splitting
   // the set's code from the card's number is tried: set codes can end in digits, like RA03)
-  const flat = q.replace(/\s+/g, " ");
+  const flat = q.replace(/\s+/g, " "), byNumber = [];
   for (let k = 2; k <= Math.min(5, flat.length - 1); k++) {
     const code = flat.slice(0, k);
     if (!/^[a-z0-9]+$/.test(code)) break;
@@ -179,8 +188,11 @@ function search({q, limit = 80, cards = false}) {
     if (!m) continue;
     // (the letters before the number: a region, "en"; a section, "sp"; or both, "ensp")
     const L = m[1], tail = (+m[2]) + m[3];
-    for (const sec of L.length > 2 ? [L.slice(2), L] : L ? [L, ""] : [""]) (byNum.get(code + ":" + sec + tail) || []).forEach(add);
+    for (const sec of L.length > 2 ? [L.slice(2), L] : L ? [L, ""] : [""]) byNumber.push(...(byNum.get(code + ":" + sec + tail) || []));
   }
+  // (the printing with just the number typed first: "MRD-E065" before MRD-065 and MRD-EN065)
+  const bare = s => String(s || "").toLowerCase().replace(/[\s-]+/g, ""), typed = bare(flat);
+  byNumber.sort((a, b) => (bare(C.cards.num[b]) === typed) - (bare(C.cards.num[a]) === typed)).forEach(add);
   // a set code: its sets
   const matchSets = [];
   for (const [code, i] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) matchSets.push(i);
