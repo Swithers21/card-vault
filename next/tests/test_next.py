@@ -28,6 +28,18 @@ RARITIES = ["Common", "Ultra Rare", "Secret Rare", "Quarter Century Secret Rare"
 SUBTYPES = ["1st Edition", "Unlimited"]
 
 
+def choose_place(page, place):
+    """Picks a place for the copy in the sheet: from the drop-down if it's there, else written in as a new one."""
+    pick = page.locator(".sheet select[data-place]")
+    if place in pick.locator("option").all_inner_texts():
+        pick.select_option(label=place)
+    else:
+        pick.select_option(label="+ Add a new place…")
+        page.fill(".sheet .place-new input", place)
+        page.locator(".sheet .place-new button", has_text="Done").click()
+        page.wait_for_selector(".sheet select[data-place]")
+
+
 def price(m, low=None, d7=None, ed=0):
     return [ed, m, low if low is not None else m, m, d7 if d7 is not None else m, m]
 
@@ -127,7 +139,7 @@ class App(unittest.TestCase):
         if paid is not None:
             page.fill(".sheet input[type=number]", str(paid))
         if place is not None:
-            page.fill(".sheet input[list=places]", place)
+            choose_place(page, place)
         page.locator(".sheet .btn-ink").click()
         page.wait_for_selector(".sheet", state="detached")
 

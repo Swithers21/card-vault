@@ -204,7 +204,7 @@ class Grading(unittest.TestCase):
         page = self.open("#/card/14", key=None, items=[ITEM % ("a", 14, 1)])
         page.wait_for_selector(".rows .row")
         page.click(".rows .row")
-        page.select_option(".sheet select", "CGC")
+        page.select_option(".sheet select[aria-label='Grading company']", "CGC")
         page.fill(".sheet input[aria-label=Grade]", "9.5")
         page.locator(".sheet .btn-ink").click()
         self.assertEqual(page.evaluate("window.cvn.store.db.items[0].grade"), {"co": "CGC", "g": "9.5"})

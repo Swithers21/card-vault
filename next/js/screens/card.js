@@ -6,7 +6,7 @@ import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LAB
 import {COMPANIES, companyName} from "../grading.js";
 import {useProducts, priceOf, editionsOf, printings, condName, condFactor, copyValue, CONDITIONS} from "../data.js";
 import {back, go} from "../nav.js";
-import {AddSheet} from "./add.js";
+import {AddSheet, PlacePicker} from "./add.js";
 import {PhotoSheet} from "./photo.js";
 import {ownPhoto} from "../photos.js";
 
@@ -104,7 +104,7 @@ function EditSheet({p, c, onClose}) {
         <div class="field"><span>How many</span><div class="stepper"><button type="button" aria-label="One fewer" onClick=${() => setQty(Math.max(1, qty - 1))}>−</button><output>${qty}</output><button type="button" aria-label="One more" onClick=${() => setQty(qty + 1)}>+</button></div></div>
         <label class="field"><span>Paid each</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
       </div>
-      <label class="field"><span>Where it's kept</span><input class="input" value=${place} onInput=${e => setPlace(e.target.value)}/></label>
+      <${PlacePicker} value=${place} onChange=${setPlace} label="Where it's kept" placeholder="Like CORI binder"/>
       ${p.kind === "card" ? html`<div class="field"><span>Graded (a slab)</span><div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px">
         <select class="input" aria-label="Grading company" value=${gco} onChange=${e => setGco(e.target.value)}><option value="">Not graded</option>${COMPANIES.map(x => html`<option value=${x.id}>${x.name}</option>`)}<option value="Other">Another company</option></select>
         <input class="input" aria-label="Grade" placeholder="Grade" disabled=${!gco} value=${gg} onInput=${e => setGg(e.target.value)}/></div></div>` : null}

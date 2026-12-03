@@ -3,28 +3,11 @@
 // master set folds open and shut, and stays as you left it (on this device).
 import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, shortRarity, labelOf, toast, uid, round2, tcgplayerUrl} from "../ui.js";
 import {db, useDb, put, remove} from "../store.js";
-import {search, priceOf, products, productNow, CONDITIONS, condFactor, editionsOf} from "../data.js";
+import {search, priceOf, products, productNow, CONDITIONS, condFactor, editionsOf, bySet} from "../data.js";
 import {useChecklist} from "./sets.js";
 
 // a sealed product (a box, a pack, a tin...), not a card (a field center card is a card)
 export const isSealed = p => !!p && p.kind === "sealed" && p.tag !== "center";
-// the set a printing belongs to (a promo or field center filed elsewhere: the set it goes with), and when that came out
-const setOf = p => p.goesWith || p.setName || "";
-const dateOf = p => (p.goesWith ? p.goesWithDate : p.setDate) || "";
-// [{p, ...}] grouped by set, the newest set first; in a set, cards by number (ones with no number after them, by name),
-// sealed products by name
-export function bySet(list) {
-  const groups = new Map();
-  for (const x of list) {
-    const k = setOf(x.p);
-    if (!groups.has(k)) groups.set(k, {name: k, date: "", items: []});
-    const g = groups.get(k);
-    if (dateOf(x.p) > g.date) g.date = dateOf(x.p);
-    g.items.push(x);
-  }
-  const order = (a, b) => (a.p.number ? 0 : 1) - (b.p.number ? 0 : 1) || String(a.p.number || "").localeCompare(String(b.p.number || ""), "en", {numeric: true}) || cleanName(a.p.name).localeCompare(cleanName(b.p.name));
-  return [...groups.values()].map(g => (g.items.sort(order), g)).sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
-}
 const worth = items => items.reduce((t, x) => t + (priceOf(x.p)?.m || 0), 0);
 
 // which groups are open: {"want-card:Chaos Origins": 1, "miss:<list id>": 1}, kept on this device
