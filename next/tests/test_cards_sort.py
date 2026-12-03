@@ -5,7 +5,7 @@ Run: python -m unittest discover -s next/tests
 """
 import unittest
 
-from test_next import site, sync_playwright, PRODUCTS, GROUPS
+from test_next import site, sync_playwright, PRODUCTS, GROUPS, price
 
 # (Chaos Origins came out 2025-01-01, Some Other Set 2024-01-01)
 ITEMS = [
@@ -191,6 +191,48 @@ class CardsSort(unittest.TestCase):
         page.locator(".sheet .btn-ink", has_text="Save").click()
         page.wait_for_selector(".sheet", state="detached")
         self.assertEqual(page.evaluate("window.cvn.store.db.items.find(x => x.id === 'b').place"), "Binder B")
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright isn't installed")
+class BigCollectionUnderHeadings(unittest.TestCase):
+    """A big collection by set: several long lists, one under each heading, only the rows on screen drawn. The page
+    keeps still wherever it's scrolled to, stays the same height, and shows cards wherever you look."""
+    def test_steady_wherever_its_scrolled(self):
+        groups = [[1, "Chaos Origins", "CORI", "2025-01-01"], [2, "Some Other Set", "SOME", "2024-01-01"], [3, "Newest Set", "NEWS", "2026-06-01"]]
+        many, pid = [], 1000
+        for set_i, code, n, unpriced in ((2, "NEWS", 130, 6), (0, "CORI", 40, 0), (1, "SOME", 220, 0)):
+            for i in range(n):
+                # (some with no price yet: a whole row of them, even)
+                pr = [] if (unpriced and i % unpriced == 0) or (code == "NEWS" and 60 <= i < 72) else price(1 + i / 100)
+                many.append([pid, set_i, "Card %s %d" % (code, i), "%s-EN%03d" % (code, i), 0, pr])
+                pid += 1
+        url, stop = site(PRODUCTS + many, groups)
+        self.addCleanup(stop)
+        items = [{"id": "i%d" % p[0], "pid": p[0], "ed": "1st Edition", "cond": "NM", "qty": 1, "place": "", "stock": False, "added": "2026-11-01"} for p in many]
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            for w, h in ((673, 957), (390, 844)):
+                page = b.new_page(viewport={"width": w, "height": h})
+                page.route("https://tcgplayer-cdn.tcgplayer.com/**", lambda r: r.fulfill(status=404, body=""))
+                page.goto(url)
+                page.wait_for_function("window.cvn && window.cvn.data.info.ready && window.cvn.store.db.loaded", timeout=15000)
+                page.evaluate("items => { window.cvn.store.put('items', items); window.cvn.store.setSetting('cardsSort', 'set'); }", items)
+                page.wait_for_function("document.querySelectorAll('.card-group').length === 3 && [...document.querySelectorAll('.cards .tile')].every(t => t.href)")
+                page.wait_for_timeout(400)
+                tall = page.evaluate("document.documentElement.scrollHeight")
+                for spot in range(1, 16):
+                    page.evaluate("y => window.scrollTo(0, y)", int(tall * spot / 16))
+                    page.wait_for_timeout(120)
+                    seen = page.evaluate("""() => new Promise(done => { const out = []; const f = () => { out.push([Math.round(scrollY), document.documentElement.scrollHeight]);
+                      if (out.length < 24) requestAnimationFrame(f); else done(out); }; requestAnimationFrame(f); })""")
+                    self.assertEqual(len({x[0] for x in seen}), 1, "the page moved by itself at %d/16 (%dpx wide)" % (spot, w))
+                    self.assertLessEqual(abs(seen[0][1] - tall), 2, "the page changed height at %d/16 (%dpx wide)" % (spot, w))
+                    on_screen = page.evaluate("[...document.querySelectorAll('.cards .tile')].filter(t => { const r = t.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length")
+                    headed = page.evaluate("[...document.querySelectorAll('.group-h')].some(g => { const r = g.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; })")
+                    self.assertTrue(on_screen or headed, "nothing on screen at %d/16 (%dpx wide)" % (spot, w))
+                self.assertLess(page.locator(".cards .tile").count(), 120)   # (only what's near the screen drawn)
+                page.close()
+            b.close()
 
 
 if __name__ == "__main__":
