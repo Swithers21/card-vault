@@ -1,6 +1,6 @@
 // The card data, asked of the background helper (worker.js). Products come back as
 // {id, set, setId, setName, setCode, setDate, name, number, rarity, kind: card|sealed|token, tag: token|center (a token,
-// a field center card) or none, goesWith (the set a printing filed elsewhere belongs with), noPhoto (TCGplayer has no
+// a field center card) or none, goesWith (the set a printing filed elsewhere belongs with) and goesWithDate (when that came out), noPhoto (TCGplayer has no
 // photo of it: then alt, other products whose photo can stand in, or pkey, the site's copy of the card's picture),
 // prices: {edition: {m, low, d1, d7, d30}}}
 import {useState, useEffect} from "./ui.js";
