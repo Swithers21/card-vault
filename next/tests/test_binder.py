@@ -33,9 +33,16 @@ class Binder(unittest.TestCase):
         cls.pw.stop()
         cls.stop()
 
-    def open(self, width=390, height=844):
+    def open(self, width=390, height=844, photos=False):
         ctx = self.browser.new_context(viewport={"width": width, "height": height})
         self.addCleanup(ctx.close)
+        if photos:   # (every pack's photo: a square picture, its pack in the middle third)
+            import io
+            from PIL import Image
+            b = io.BytesIO()
+            Image.new("RGB", (300, 300), (30, 120, 200)).save(b, "JPEG")
+            body = b.getvalue()
+            ctx.route("https://tcgplayer-cdn.tcgplayer.com/**", lambda r: r.fulfill(body=body, content_type="image/jpeg"))
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -222,6 +229,8 @@ class Binder(unittest.TestCase):
         page.locator(".pocket-pack").click()
         page.locator(".arrange-bar button", has_text="Adjust").click()
         page.wait_for_selector(".fit-sheet")
+        # (just this one)
+        page.locator(".fit-sheet input[type=checkbox]").uncheck()
         page.locator(".fit-sheet input[aria-label='Zoom']").fill("1.5")
         page.locator(".fit-sheet input[aria-label='Up and down']").fill("-0.5")
         page.wait_for_function("(window.cvn.store.db.lists[0].fit || {})['pack:120:aa'] && window.cvn.store.db.lists[0].fit['pack:120:aa'].y === -0.5")
@@ -234,6 +243,97 @@ class Binder(unittest.TestCase):
         page.locator(".arrange-bar button", has_text="Remove").click()
         page.wait_for_function("!document.querySelector('.pocket-pack')")
         self.assertEqual(page.evaluate("window.cvn.store.db.lists[0].fit"), {})
+
+    def crops(self, page):
+        """Each pack art's cut, as its picture's place in its pocket."""
+        page.wait_for_function("document.querySelectorAll('.pocket-pack img').length && [...document.querySelectorAll('.pocket-pack img')].every(i => i.complete && i.naturalWidth)")
+        page.wait_for_timeout(100)
+        return page.eval_on_selector_all(".pocket-pack img", "els => els.map(e => e.getAttribute('style'))")
+
+    def test_one_cut_for_every_pack_art(self):
+        page = self.open(photos=True)
+        page.evaluate("() => { const l = window.cvn.store.db.lists[0]; window.cvn.store.put('lists', Object.assign({}, l, {layout: ['pack:120:aa', 100, 'pack:121:bb', 101, 'pack:201:cc']})); }")
+        page.wait_for_function("document.querySelectorAll('.pocket-pack img').length === 3")
+        before = self.crops(page)
+        self.arrange(page)
+        page.locator(".pocket-pack").first.click()
+        page.locator(".arrange-bar button", has_text="Adjust").click()
+        page.wait_for_selector(".fit-sheet")
+        # the same cut for them all, to start with
+        box = page.locator(".fit-sheet input[type=checkbox]")
+        self.assertTrue(box.is_checked())
+        self.assertIn("all 3", page.inner_text(".fit-sheet"))
+        page.locator(".fit-sheet input[aria-label='Zoom']").fill("1.6")
+        page.locator(".fit-sheet input[aria-label='Left and right']").fill("0.4")
+        page.wait_for_function("(window.cvn.store.db.lists[0].packFit || {}).x === 0.4")
+        page.locator(".fit-sheet .btn-ink", has_text="Done").click()
+        after = self.crops(page)
+        self.assertEqual(len(set(after)), 1, after)          # (every pack art cut alike)
+        self.assertNotEqual(after, before)
+        self.assertEqual(page.evaluate("window.cvn.store.db.lists[0].packFit"), {"z": 1.6, "x": 0.4})
+        # just one, cut its own way: the others keep the shared cut
+        page.locator(".pocket-pack").nth(2).click()
+        page.locator(".arrange-bar button", has_text="Adjust").click()
+        page.locator(".fit-sheet input[type=checkbox]").uncheck()
+        page.locator(".fit-sheet input[aria-label='Up and down']").fill("-0.7")
+        page.wait_for_function("((window.cvn.store.db.lists[0].fit || {})['pack:201:cc'] || {}).y === -0.7")
+        page.locator(".fit-sheet .btn-ink", has_text="Done").click()
+        own = self.crops(page)
+        self.assertEqual(own[0], own[1])
+        self.assertNotEqual(own[2], own[0])
+        self.assertEqual(page.evaluate("window.cvn.store.db.lists[0].fit['pack:201:cc']"), {"z": 1.6, "x": 0.4, "y": -0.7})
+        # every one the same again: the one cut its own way goes back to the shared cut
+        page.locator(".pocket-pack").first.click()
+        page.locator(".arrange-bar button", has_text="Adjust").click()
+        page.locator(".fit-sheet input[type=checkbox]").check()
+        page.wait_for_function("window.cvn.store.db.lists[0].packSame === true && !(window.cvn.store.db.lists[0].fit || {})['pack:201:cc']")
+        page.locator(".fit-sheet .btn-ink", has_text="Done").click()
+        self.assertEqual(len(set(self.crops(page))), 1)
+        # and a pack art added after: cut the same way
+        page.locator(".arrange-bar button", has_text="Pack art").click()
+        page.wait_for_selector(".pack-pick .pocket")
+        page.locator(".pack-pick .pocket").first.click()
+        self.tap(page, "Card 3")
+        page.wait_for_function("document.querySelectorAll('.pocket-pack img').length === 4")
+        self.assertEqual(len(set(self.crops(page))), 1)
+
+    def test_a_stand_in_for_a_pack_with_no_photo(self):
+        page = self.open()
+        self.arrange(page)
+        page.locator(".arrange-bar button", has_text="Pack art").click()
+        page.wait_for_selector(".hold-add")
+        name = page.locator("input[aria-label='Name on the stand-in']")
+        self.assertEqual(name.input_value(), "Chaos Origins")      # (the set's name, to start with)
+        name.fill("Chaos Origins  Special Edition")
+        page.get_by_role("button", name="Add a stand-in").click()
+        self.assertIn("Tap the pocket where the stand-in goes", page.inner_text(".arrange-bar"))
+        self.tap(page, "Card 2")
+        page.wait_for_selector(".pocket-hold")
+        lay = self.layout(page)
+        self.assertTrue(lay[1].startswith("hold:"), lay)
+        self.assertEqual(page.evaluate("window.cvn.store.db.lists[0].labels"), {lay[1]: "Chaos Origins Special Edition"})
+        self.assertIn("Chaos Origins Special Edition", page.inner_text(".pocket-hold"))
+        self.assertIn("0 of 11", page.inner_text(".worth"))            # (not a card to collect)
+        # renamed
+        page.locator(".pocket-hold").click()
+        page.locator(".arrange-bar button", has_text="Rename").click()
+        page.fill(".sheet input[aria-label='Name on the stand-in']", "CORI pack")
+        page.keyboard.press("Enter")
+        page.wait_for_function("Object.values(window.cvn.store.db.lists[0].labels)[0] === 'CORI pack'")
+        page.locator(".arrange-bar button", has_text="Done").click()
+        # not a link, nor shown up close when flipping
+        self.assertEqual(page.locator("a.pocket-hold").count(), 0)
+        self.assertIn("CORI pack", page.inner_text(".pocket-hold"))
+        page.evaluate("() => { const l = window.cvn.store.db.lists[0]; window.cvn.store.put('lists', Object.assign({}, l, {view: 'flip'})); }")
+        page.wait_for_selector(".spread .pocket-hold")
+        self.assertEqual(page.locator(".spread button.pocket-hold").count(), 0)
+        # taken out: its name too
+        page.evaluate("() => { const l = window.cvn.store.db.lists[0]; window.cvn.store.put('lists', Object.assign({}, l, {view: 'scroll'})); }")
+        self.arrange(page)
+        page.locator(".pocket-hold").click()
+        page.locator(".arrange-bar button", has_text="Remove").click()
+        page.wait_for_function("!document.querySelector('.pocket-hold')")
+        self.assertEqual(page.evaluate("window.cvn.store.db.lists[0].labels"), {})
 
     def test_extra_copies_to_decorate_with(self):
         page = self.open()
