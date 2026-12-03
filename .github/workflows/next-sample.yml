@@ -37,7 +37,25 @@ jobs:
         run: |
           if [ ! -f tcgplayer-data.js ]; then python update_tcgplayer_data.py; fi
           ls -la tcgplayer-data.js
+      - name: Trial - English card scans from Yugipedia (a few, to see they're found)
+        continue-on-error: true
+        env:
+          CARDVAULT_EN_SCANS_MAX: "60"
+          CARDVAULT_EN_SCANS_MINUTES: "6"
+          CARDVAULT_EN_SCANS_DIR: sample/scans-en
+        run: |
+          python -m pip install --quiet --disable-pip-version-check Pillow || true
+          python next/tools/tcg_scans.py
+          python - <<'PY'
+          import json
+          idx = json.load(open("sample/scans-en/index.json"))
+          print("galleries found:", json.dumps({k: v.get("g") for k, v in list(idx["sets"].items())[:25]}, indent=0))
+          print("scans:", json.dumps({k: v["src"] for k, v in list(idx["scans"].items())[:40]}, indent=0))
+          print("misses:", list(idx["miss"])[:60])
+          PY
       - name: Build the new app's data
+        env:
+          CARDVAULT_EN_SCANS_DIR: sample/scans-en
         run: python next/tools/build_data.py tcgplayer-data.js sample/data && ls -la sample/data
       - name: A few sets' pictures
         run: python next/tools/sample_for_dev.py sample/data sample/img && du -sh sample/img
