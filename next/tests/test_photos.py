@@ -28,6 +28,11 @@ PRODUCTS = [
     [130, 0, "Chaos Origins Booster Box [1st Edition]", "", 4, price(90), 1, 1],
     [131, 0, "Chaos Origins Booster Box [Unlimited]", "", 4, price(80), 1],
     [140, 0, "Dark Spell", "CORI-EN002", 0, price(0.4)],
+    # tokens: one with the same name elsewhere is another picture, and the card a token names isn't the token
+    [150, 0, "Token: Yugi", "TKN5-EN047", 1, price(2), 0, 1],
+    [151, 2, "Token: Yugi", "TKN4-EN001", 1, price(1)],
+    [152, 0, 'Token: Kite and "Number 62: Galaxy-Eyes Prime Photon Dragon"', "TKN5-EN049", 1, price(0.3), 0, 1],
+    [153, 2, "Number 62: Galaxy-Eyes Prime Photon Dragon", "WP-EN020", 1, price(4)],
 ]
 CDN = re.compile(r"/product/(\d+)_(200w|in_1000x1000)\.jpg$")
 
@@ -95,15 +100,17 @@ class Photos(unittest.TestCase):
 
     def test_what_stands_in(self):
         page, _ = self.open()
-        got = page.evaluate("""async () => (await window.cvn.data.products([102, 103, 110, 120, 130, 140]))
+        got = page.evaluate("""async () => (await window.cvn.data.products([102, 103, 110, 120, 130, 140, 150, 152]))
             .map(p => ({id: p.id, noPhoto: p.noPhoto, alt: p.alt || null, pkey: p.pkey || null}))""")
         self.assertEqual(got, [
             {"id": 102, "noPhoto": True, "alt": [100, 101], "pkey": None},       # (the same card's other printings)
             {"id": 103, "noPhoto": True, "alt": [105, 104], "pkey": None},       # (the same rarity first)
-            {"id": 110, "noPhoto": True, "alt": [100, 101], "pkey": None},       # (a field center: its card)
+            {"id": 110, "noPhoto": True, "alt": [], "pkey": "fieldcentertokenmagicianofdarkchaos"},   # (a field center: not its card's)
             {"id": 120, "noPhoto": True, "alt": [], "pkey": "zenetrevelatornefertari"},   # (no printing has a photo: the site's copy)
             {"id": 130, "noPhoto": True, "alt": [131], "pkey": None},            # (a box: its other print run)
-            {"id": 140, "noPhoto": False, "alt": None, "pkey": None}])
+            {"id": 140, "noPhoto": False, "alt": None, "pkey": None},
+            {"id": 150, "noPhoto": True, "alt": [], "pkey": "tokenyugi"},          # (not another "Token: Yugi")
+            {"id": 152, "noPhoto": True, "alt": [], "pkey": "tokenkiteandnumber62galaxyeyesprimephotondragon"}])   # (not Number 62)
 
     def test_the_pictures_shown(self):
         page, asked = self.open(have={100, 101, 104, 131, 140}, hosted={"zenetrevelatornefertari"})
@@ -131,6 +138,13 @@ class Photos(unittest.TestCase):
         src, _ = self.slab(page, 130)
         self.assertTrue(src.endswith("/product/131_in_1000x1000.jpg"), src)
 
+    def test_a_token_with_no_photo_shows_its_name(self):
+        page, asked = self.open(have={151, 153})
+        src, similar = self.slab(page, 152)
+        self.assertIsNone(src)
+        self.assertIn("Token: Kite", page.inner_text(".slab .stand-in"))
+        self.assertFalse(any(isinstance(a, tuple) and a[0] in (151, 153) for a in asked), asked)   # (never asked for)
+
     def test_nothing_to_show(self):
         page, _ = self.open(have=set(), hosted=set())
         src, similar = self.slab(page, 120)
@@ -145,7 +159,7 @@ class Photos(unittest.TestCase):
         page.fill("input[type=search]", "magician of dark chaos")
         page.wait_for_function("document.querySelectorAll('.cards .tile img').length >= 3")
         srcs = page.evaluate("[...document.querySelectorAll('.cards .tile img')].map(i => i.getAttribute('src'))")
-        self.assertTrue(all(s.endswith("_200w.jpg") for s in srcs), srcs)
+        self.assertTrue(all(s.endswith("_200w.jpg") for s in srcs if "/product/" in s), srcs)
         self.assertEqual(page.locator(".cards .similar-tag").count(), 0)
 
 

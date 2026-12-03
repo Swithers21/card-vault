@@ -6,7 +6,7 @@
 //   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
 //   view    "flip": shown like a binder, two pages at a time (otherwise the pages go down the screen)
 //   look    its colours when flipping: {binder, page, sleeve} (the cards you have shown in sleeves of that colour)
-import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, toast, uid, photosOf, plural} from "../ui.js";
+import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, codeIn, toast, uid, photosOf, plural} from "../ui.js";
 import {put} from "../store.js";
 import {sets as allSets, setMarket, search} from "../data.js";
 
@@ -107,7 +107,7 @@ export function pocketName(slot) {
   if (slot.gap) return "the empty spot";
   if (slot.pack) return "the pack art";
   if (slot.copy) return "an extra copy of " + pocketName({card: slot.card});
-  const p = slot.card, code = p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "");
+  const p = slot.card, code = p.tag === "center" ? "" : codeIn(p);
   return cleanName(p.name) + " (" + [code, labelOf(p)].filter(Boolean).join(" ") + ")";
 }
 
