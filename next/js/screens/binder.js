@@ -6,7 +6,7 @@
 //   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
 //   view    "flip": shown like a binder, two pages at a time (otherwise the pages go down the screen)
 //   look    its colours when flipping: {binder, page, sleeve} (the cards you have shown in sleeves of that colour)
-import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl, plural} from "../ui.js";
+import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, toast, uid, photosOf, plural} from "../ui.js";
 import {put} from "../store.js";
 import {sets as allSets, setMarket, search} from "../data.js";
 
@@ -132,13 +132,14 @@ export function packCrop(W, H, fit) {
 }
 export function PackArt({p, fit}) {
   const [dims, setDims] = useState(null);
-  const [tries, setTries] = useState(0);
-  const src = !p ? null : tries === 0 ? imgUrl(p, "big") : tries === 1 ? imgUrl(p) : null;
+  const [at, setAt] = useState({id: null, n: 0});
+  const list = photosOf(p, "big"), tries = p && at.id === p.id ? at.n : 0, src = list[tries] ? list[tries][0] : null;
+  const setTries = () => setAt({id: p.id, n: tries + 1});
   const c = packCrop(dims ? dims[0] : 1, dims ? dims[1] : 1, fit);
   const r = n => Math.round(n * 100) / 100;
   return html`<div class="sleeve pack-art">
     ${src ? html`<img key=${src} src=${src} alt="" loading="lazy" decoding="async" style=${"width:" + r(c.width) + "%;height:" + r(c.height) + "%;left:" + r(c.left) + "%;top:" + r(c.top) + "%"}
-      onLoad=${e => setDims([e.target.naturalWidth || 1, e.target.naturalHeight || 1])} onError=${() => setTries(tries + 1)}/>` : null}
+      onLoad=${e => setDims([e.target.naturalWidth || 1, e.target.naturalHeight || 1])} onError=${setTries}/>` : null}
     ${p && !src ? html`<span class="stand-in">${cleanName(p.name)}</span>` : null}</div>`;
 }
 // adjusting a pack art's cut to match the real one: zoom, side to side, up and down

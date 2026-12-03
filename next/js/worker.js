@@ -14,6 +14,9 @@ let setCodes = new Map();
 let tagOf = null;        // row -> 0, or 1 a token, 2 a field center card
 let linked = [];         // set -> rows filed elsewhere that belong with it (its field centers, an old set's promos)
 let homeOf = new Map();  // such a row -> the set it belongs with
+// photos for printings TCGplayer has none of (photosFor): a card's name -> its printings with a photo; a sealed
+// product's name without its print run ("[1st Edition]") -> those with a photo
+let photoKeyOf = null, sealedKeyOf = null, cardPhotos = new Map(), sealedPhotos = new Map();
 
 const KIND = ["card", "sealed", "token"];
 const TAGS = [undefined, "token", "center"];
@@ -74,6 +77,16 @@ async function load({known}) {
     const i = at.get(gid);
     if (i != null) for (const id of ids) if (byId.has(id)) { linked[i].push(byId.get(id)); homeOf.set(byId.get(id), i); }
   }
+  photoKeyOf = C.names.map(photoKey);
+  sealedKeyOf = C.names.map(nm => photoKey(String(nm).replace(/\[[^\]]*\]/g, " ")));
+  cardPhotos = new Map(); sealedPhotos = new Map();
+  for (let r = 0; r < n; r++) {
+    if (c.kind[r] & 4) continue;
+    const sealed = (c.kind[r] & 3) === 1, k = sealed ? sealedKeyOf[c.name[r]] : photoKeyOf[c.name[r]], m = sealed ? sealedPhotos : cardPhotos;
+    if (!k) continue;
+    const l = m.get(k);
+    if (l) l.push(r); else m.set(k, [r]);
+  }
   for (const rows of bySet) rows.sort(binderOrder);
   for (const rows of linked) rows.sort(binderOrder);
   names = cleanNames.map(s => s.replace(/[^a-z0-9 ]+/g, " "));
@@ -85,6 +98,32 @@ function cmpNum(a, b) {
   if (x && y && +x[1] !== +y[1]) return +x[1] - +y[1];
   return String(a).localeCompare(String(b));
 }
+// ---------- photos for printings TCGplayer has none of, as the old Card Vault did ----------
+// a card's plain name as a key: "X (Starlight Rare) (Extended Art)" is X, letters and digits only. (The site keeps a
+// copy of a card's picture as card-images/<this>.jpg, for cards no printing of which TCGplayer has photographed.)
+function photoKey(name) {
+  let s = String(name || "").trim(), t;
+  while ((t = s.replace(/\s*\([^()]*\)\s*$/, "").trim()) !== s) s = t;
+  return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
+}
+// the card a token names: "Field Center Token: Dracotail Urgula", "Token: Kaiba & Blue-Eyes Ultimate Dragon",
+// 'Token: Kite and "Number 62: Galaxy-Eyes Prime Photon Dragon"'
+function tokenKeys(name) {
+  const m = /token:\s*(.+)$/i.exec(name || "");
+  if (!m) return [];
+  const quoted = /"([^"]+)"/.exec(m[1]), parts = m[1].split(/\s+(?:&|and)\s+/i);
+  return [quoted && quoted[1], parts.length > 1 && parts.slice(1).join(" & "), m[1]].filter(Boolean).map(photoKey);
+}
+// up to two other products whose photo can stand in for a printing's: the same card's other printings (the same rarity
+// first), a token's card, or a sealed product's other print runs (the same set first)
+function photosFor(r) {
+  const c = C.cards, sealed = (c.kind[r] & 3) === 1;
+  let rows = (sealed ? sealedPhotos.get(sealedKeyOf[c.name[r]]) : cardPhotos.get(photoKeyOf[c.name[r]])) || [];
+  if (!rows.length && !sealed) for (const k of tokenKeys(C.names[c.name[r]])) { rows = cardPhotos.get(k) || []; if (rows.length) break; }
+  const near = x => sealed ? (c.set[x] === c.set[r] ? 1 : 0) : (c.rar[x] === c.rar[r] ? 1 : 0);
+  return rows.filter(x => x !== r).sort((a, b) => near(b) - near(a)).slice(0, 2).map(x => c.id[x]);
+}
+
 // card numbers written out, one by one: "BLMM-EN001-010, L5DD-ENS01 to ENS06, MZMU-EN058" (a range: from one number
 // to another in the same set; the "BLMM-" of the second may be left off)
 const RULE_CAP = 3000, RANGE_CAP = 500;
@@ -118,9 +157,15 @@ function product(r) {
   const c = C.cards, id = c.id[r], s = C.sets[c.set[r]], k = c.kind[r];
   const prices = {}, raw = P.get(id);
   if (raw) for (let i = 0; i + 6 <= raw.length; i += 6) prices[EDS[raw[i]]] = {m: raw[i + 1], low: raw[i + 2], d1: raw[i + 3], d7: raw[i + 4], d30: raw[i + 5]};
-  return {id, set: c.set[r], setId: s[0], setName: s[1], setCode: s[2], setDate: s[3], name: C.names[c.name[r]], number: c.num[r],
+  const out = {id, set: c.set[r], setId: s[0], setName: s[1], setCode: s[2], setDate: s[3], name: C.names[c.name[r]], number: c.num[r],
     rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], tag: TAGS[tagOf[r]], goesWith: homeOf.has(r) ? C.sets[homeOf.get(r)][1] : undefined,
     noPhoto: !!(k & 4), prices};
+  // (no TCGplayer photo: others to show, then the copy of the card's picture kept with the site)
+  if (k & 4) {
+    out.alt = photosFor(r);
+    if (!out.alt.length && (k & 3) !== 1) out.pkey = photoKeyOf[c.name[r]];
+  }
+  return out;
 }
 let SETS = null;
 function sets() {

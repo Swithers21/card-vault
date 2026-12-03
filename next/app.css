@@ -419,3 +419,6 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .chip-more{border-style:dashed}
 .rules-line{margin:-6px 0 18px}
 .rules-line .link{margin-left:4px;font-weight:700}
+
+/* a picture of another printing, standing in for one TCGplayer has no photo of (shown big) */
+.similar-tag{position:absolute;left:8px;bottom:8px;z-index:3;padding:4px 9px;border-radius:7px;background:rgba(18,20,24,.74);color:#fff;font:600 .74rem/1.2 var(--semi)}
