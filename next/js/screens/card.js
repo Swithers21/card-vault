@@ -6,7 +6,7 @@ import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LAB
 import {COMPANIES, companyName} from "../grading.js";
 import {useProducts, priceOf, editionsOf, printings, condName, condFactor, copyValue, CONDITIONS} from "../data.js";
 import {back, go} from "../nav.js";
-import {AddSheet, PlacePicker} from "./add.js";
+import {AddSheet, PlacePicker, PrintCode, printCode} from "./add.js";
 import {PhotoSheet} from "./photo.js";
 import {ownPhoto} from "../photos.js";
 
@@ -40,13 +40,15 @@ export function CardScreen({id, item}) {
         <div class=${"slab-label" + (foil ? " foil-" + foil : "")}>
           <div class="slab-name">${cleanName(p.name)}</div>
           <div class="slab-grade">${copy && copy.grade ? copy.grade.g : copy ? copy.cond : p.kind === "sealed" ? "Sealed" : "NM"}<small>${copy && copy.grade ? companyName(copy.grade.co) : copy ? condName(copy.cond) : "Market"}</small></div>
-          <div class="slab-code">${[p.number || (p.goesWith ? "" : p.setCode), p.rarity || labelOf(p), showEd].filter(Boolean).join(" · ")}</div>
+          <div class="slab-code">${[(copy && copy.print) || p.number || (p.goesWith ? "" : p.setCode), p.rarity || labelOf(p), showEd].filter(Boolean).join(" · ")}</div>
         </div>
         <${Sleeve} p=${p} size="big" eager/>
       </div>
       <div>
         <p class="price-big">${money(pr && pr.m)}</p>
         <p class="hint" style="margin:6px 0 0">${pr ? "TCGplayer market price, " + pr.ed + (copy && copy.cond !== "NM" ? ". Your " + condName(copy.cond).toLowerCase() + " copy: about " + money(pr.m * condFactor(copy.cond)) : "") : "TCGplayer has no price for this yet."}</p>
+        ${p.twinOf ? html`<p class="hint twin-note">A European print. TCGplayer doesn't list European prints, so the photo and price here are the
+          North American card's, <a href=${"#/card/" + p.twinOf}>${p.twinNumber}</a>.</p>` : null}
         ${eds.length > 1 ? html`<div class="seg" style="margin-top:14px">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${showEd === e} onClick=${() => setEd(e)}>${e}</button>`)}</div>` : null}
         ${pr ? html`<div class="facts facts-4">
           <div class="fact"><b>${money(pr.low)}</b><span>Lowest listing</span></div>
@@ -68,7 +70,7 @@ export function CardScreen({id, item}) {
           <div class="rows">${copies.map(c => html`<button type="button" class="row" onClick=${() => setEditing(c)}>
             <span class="code">×${c.qty}</span>
             <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any edition") + ", " + condName(c.cond)}</div>
-              <div class="row-sub">${[c.grading ? "At " + companyName(c.grading.co) + " since " + fmtDate(c.grading.sent) : c.stock ? "For sale in the shop" : c.place || "No place set", c.paid != null ? "paid " + money(c.paid) + " each" : "", c.grade && c.grade.cert ? "cert " + c.grade.cert : ""].filter(Boolean).join(" · ")}</div></span>
+              <div class="row-sub">${[c.print ? "Code on the card " + c.print : "", c.grading ? "At " + companyName(c.grading.co) + " since " + fmtDate(c.grading.sent) : c.stock ? "For sale in the shop" : c.place || "No place set", c.paid != null ? "paid " + money(c.paid) + " each" : "", c.grade && c.grade.cert ? "cert " + c.grade.cert : ""].filter(Boolean).join(" · ")}</div></span>
             <span class="row-end num">${money(copyValue(c, p) != null ? copyValue(c, p) * c.qty : null)}</span></button>`)}</div>` : null}
       </div>
     </div>
@@ -85,10 +87,12 @@ export function CardScreen({id, item}) {
 function EditSheet({p, c, onClose}) {
   const [qty, setQty] = useState(c.qty), [cond, setCond] = useState(c.cond), [ed, setEd] = useState(c.ed);
   const [place, setPlace] = useState(c.place || ""), [paid, setPaid] = useState(c.paid == null ? "" : String(c.paid)), [stock, setStock] = useState(!!c.stock);
+  const [print, setPrint] = useState(c.print || "");
   const [gco, setGco] = useState(c.grade ? c.grade.co : ""), [gg, setGg] = useState(c.grade ? c.grade.g : "");
   const eds = editionsOf(p);
   const save = () => {
     const rec = Object.assign({}, c, {qty, cond, ed, place: place.trim(), paid: paid === "" ? null : round2(+paid), stock});
+    if (printCode(print) && printCode(print) !== String(p.number || "").toUpperCase()) rec.print = printCode(print); else delete rec.print;
     if (gco && String(gg).trim()) rec.grade = Object.assign({}, c.grade || {}, {co: gco, g: String(gg).trim()}); else delete rec.grade;
     toast("Saved", put("items", rec));
     onClose();
@@ -105,6 +109,7 @@ function EditSheet({p, c, onClose}) {
         <label class="field"><span>Paid each</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
       </div>
       <${PlacePicker} value=${place} onChange=${setPlace} label="Where it's kept" placeholder="Like CORI binder"/>
+      ${p.kind !== "sealed" && !p.twinOf ? html`<${PrintCode} value=${print} onChange=${setPrint} number=${p.number}/>` : null}
       ${p.kind === "card" ? html`<div class="field"><span>Graded (a slab)</span><div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px">
         <select class="input" aria-label="Grading company" value=${gco} onChange=${e => setGco(e.target.value)}><option value="">Not graded</option>${COMPANIES.map(x => html`<option value=${x.id}>${x.name}</option>`)}<option value="Other">Another company</option></select>
         <input class="input" aria-label="Grade" placeholder="Grade" disabled=${!gco} value=${gg} onInput=${e => setGg(e.target.value)}/></div></div>` : null}

@@ -10,7 +10,8 @@ Two files, so a phone downloads as little as possible:
 
 catalog.json also says which printings filed elsewhere belong with a set ("links"): its field center cards, which
 TCGplayer keeps in its "Yu-Gi-Oh! Tokens" group, and the Sneak Preview and Special Edition promos of older sets, which
-it kept in groups of their own. A master set counts them.
+it kept in groups of their own. A master set counts them. And the European English prints of the first sets ("twins":
+MRD-E065 for MRD-065), which TCGplayer doesn't list, each with its North American card's photo and price.
 
 Both are laid out by column (one list per field, in the same order) so the app reads them quickly, in the
 background, without slowing the screen.
@@ -39,9 +40,39 @@ def read_tcg_data(path):
     return json.loads(text[start:text.rindex(";")])
 
 
+# ---------- the European English prints of the first sets ----------
+# In 2002-03 Europe's English cards had codes of their own: MRD-E065 where North America's is MRD-065. For these sets
+# the European print has the same cards in the same order and rarities, so each North American card has a European
+# twin, in a set of its own ("Metal Raiders (European print)", code MRD-E) that can be master-set like any. TCGplayer
+# doesn't list European prints: a twin's photo and price are its North American card's (catalog "twins": twin -> it).
+# (Legend of Blue Eyes and Magic Ruler aren't here: Europe's left cards out and numbered the rest again.)
+EUROPEAN = ("MRD", "PSV", "LON")
+TWIN = 1_000_000_000   # (a twin's product and set numbers: its North American one's, plus this)
+
+
+def european(groups, products):
+    """The twins: (their sets, their rows, {twin: its North American card})."""
+    new_groups, rows, twins = [], [], {}
+    for gi, g in enumerate(groups):
+        if g[2] not in EUROPEAN:
+            continue
+        at = len(groups) + len(new_groups)
+        new_groups.append([TWIN + g[0], g[1] + " (European print)", g[2] + "-E", g[3]])
+        number = re.compile(r"^" + re.escape(g[2]) + r"-(\d{3})$")
+        for row in products:
+            if row[1] != gi or (len(row) > 6 and row[6] == 1):
+                continue
+            m = number.match(row[3] or "")
+            if m:
+                rows.append([TWIN + row[0], at, row[2], g[2] + "-E" + m.group(1), row[4], row[5], 0, 1])
+                twins[str(TWIN + row[0])] = row[0]
+    return new_groups, rows, twins
+
+
 def build(data):
-    groups, rarities, subtypes = data["groups"], data["rarities"], data["subtypes"]
-    products = data["products"]
+    rarities, subtypes = data["rarities"], data["subtypes"]
+    extra_groups, extra_rows, twins = european(data["groups"], data["products"])
+    groups, products = data["groups"] + extra_groups, data["products"] + extra_rows
     # sets, in the order TCGplayer released them (newest first); unknown dates last
     order = sorted(range(len(groups)), key=lambda i: (groups[i][3] or "0000"), reverse=True)
     set_at = {g: n for n, g in enumerate(order)}
@@ -75,7 +106,7 @@ def build(data):
             price["p"].append(prices)
     sets = [[groups[i][0], groups[i][1], groups[i][2], groups[i][3], counts[i][0], counts[i][1]] for i in order]
     catalog = {"format": FORMAT, "sets": sets, "rarities": rarities, "names": names, "cards": cols,
-               "links": links(groups, products)}
+               "links": links(data["groups"], data["products"]), "twins": twins}
     prices = {"format": FORMAT, "generated": data.get("generated"), "history": data.get("history") or {},
               "editions": subtypes, "prices": price}
     return catalog, prices

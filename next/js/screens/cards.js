@@ -86,7 +86,7 @@ export function CardsScreen() {
     let list = owned;
     if (find) {
       const q = find.toLowerCase();
-      list = list.filter(o => o.p && (o.p.name.toLowerCase().includes(q) || o.p.number.toLowerCase().includes(q) || (o.item.place || "").toLowerCase().includes(q)));
+      list = list.filter(o => o.p && (o.p.name.toLowerCase().includes(q) || o.p.number.toLowerCase().includes(q) || (o.item.print || "").toLowerCase().includes(q) || (o.item.place || "").toLowerCase().includes(q)));
     }
     return arrange(list, sort, rev);
   }, [owned, sort, rev, find]);
@@ -131,7 +131,7 @@ export function Tile({o}) {
   return html`<a class="tile" href=${p ? "#/card/" + p.id + "?copy=" + item.id : null}>
     <${Sleeve} p=${p} qty=${item.qty}/>
     <div class="tile-meta"><div class="tile-name">${p ? cleanName(p.name) : "…"}</div>
-      <div class="tile-sub">${p ? p.number + " · " + shortRarity(p.rarity) : ""}</div><div class="tile-price">${value != null ? money(value) : ""}</div></div></a>`;
+      <div class="tile-sub">${p ? (item.print || p.number) + " · " + shortRarity(p.rarity) : ""}</div><div class="tile-price">${value != null ? money(value) : ""}</div></div></a>`;
 }
 
 function EmptyCollection() {
