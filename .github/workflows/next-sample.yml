@@ -41,9 +41,9 @@ jobs:
         env:
           CARDVAULT_EN_SCANS_DIR: sample/scans-en
         run: python next/tools/build_data.py tcgplayer-data.js sample/data && ls -la sample/data
-      - name: Which missing photos YGOPRODeck has (a one-off check)
+      - name: Which TCGplayer picture sizes there are (a one-off check)
         continue-on-error: true
-        run: python next/tools/ygo_probe.py sample/data/catalog.json
+        run: python next/tools/img_probe.py sample/data/catalog.json
       - name: A few sets' pictures
         run: python next/tools/sample_for_dev.py sample/data sample/img && du -sh sample/img
       - name: Put it on the next-sample branch
