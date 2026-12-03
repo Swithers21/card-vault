@@ -297,8 +297,11 @@ a{color:inherit}
 .arrange-actions{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
 .arrange-bar button{border:0;background:none;color:inherit;font:700 .92rem/1 var(--sans);padding:10px 10px;border-radius:9px;min-height:40px}
 .arrange-bar .arrange-done{background:var(--on-ink);color:var(--ink)}
+.arrange-bar button svg{width:18px;height:18px;margin:-3px 4px -3px -2px;vertical-align:middle}
 @media (min-width:900px){.arrange-bar{bottom:20px;margin-left:44px}}
 .pack-pick{--cols:3}
+.pick-h{margin:16px 0 8px;font:700 1.05rem/1.2 var(--cond)}
+.pocket-tag small{font:500 .92em/1.15 var(--semi);color:var(--ink-3)}
 /* pack art cut to fill its pocket (binder.js packCrop places the photo) */
 .sleeve.pack-art{background:#fff}
 /* a stand-in for pack art: a pack's crimped ends, its name in the middle */

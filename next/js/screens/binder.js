@@ -3,7 +3,8 @@
 //   per     pockets on a page (9 unless chosen)
 //   layout  the pockets in order: a card's product id, "copy:<product id>:<k>" an extra copy of it (decoration: a
 //           second field center, say), "pack:<product id>:<k>" a pack's art, "hold:<k>" a stand-in for a pack's art
-//           (a pack with no photo, or none to be had), "gap:<k>" an empty spot
+//           (a pack with no photo, or none to be had), "center:<product id>:<k>" a field center card (any set's: to
+//           decorate with), "gap:<k>" an empty spot
 //   fit     how a pack art is cut to fill its pocket, if cut its own way: {"pack:...": {z, x, y}}
 //   packFit how every other pack art is cut (one cut for them all, set from any of them: {z, x, y})
 //   packSame false: changing a pack art's cut changes just that one (otherwise, every pack art's)
@@ -26,10 +27,11 @@ export const pageMinOf = per => PAGE_MIN[per] || 300;
 const isPack = k => typeof k === "string" && k.startsWith("pack:");
 const isGap = k => typeof k === "string" && k.startsWith("gap:");
 const isHold = k => typeof k === "string" && k.startsWith("hold:");
+const isCenter = k => typeof k === "string" && k.startsWith("center:");
 const isCopy = k => typeof k === "string" && k.startsWith("copy:");
 
 // the binder's pockets in order: [{key, card} | {key, card, copy: true} | {key, pack: product id} | {key, hold: true} |
-// {key, gap: true}]. An
+// {key, center: product id} | {key, gap: true}]. An
 // extra copy shows while its card does (a field center's, unless field centers are turned off). A card the layout doesn't
 // place (new to the set, or turned back on) goes after the card before it in the set's order (the set's first card:
 // before the first card, so pack art at the front stays at the front).
@@ -47,6 +49,7 @@ export function arrange(cards, layout) {
       if (p) out.push({key: k, card: p, copy: true});
     } else if (isPack(k)) out.push({key: k, pack: +k.split(":")[1]});
     else if (isHold(k)) out.push({key: k, hold: true});
+    else if (isCenter(k)) out.push({key: k, center: +k.split(":")[1]});
     else if (isGap(k)) out.push({key: k, gap: true});
   }
   let before = null;
@@ -99,6 +102,7 @@ const tag = () => uid().slice(-8);
 export const newPack = id => "pack:" + id + ":" + tag();
 export const newGap = () => "gap:" + tag();
 export const newHold = () => "hold:" + tag();
+export const newCenter = id => "center:" + id + ":" + tag();
 export const newCopy = id => "copy:" + id + ":" + tag();
 // which pockets are filled: a card's own pocket by your first copy (wherever its extra copies are), each extra copy by
 // one more, in binder order. owned: product id -> how many you have
@@ -119,6 +123,7 @@ export function pocketName(slot) {
   if (slot.gap) return "the empty spot";
   if (slot.pack) return "the pack art";
   if (slot.hold) return "the stand-in for pack art";
+  if (slot.center) return slot.p ? "the field center " + centerName(slot.p) : "the field center";
   if (slot.copy) return "an extra copy of " + pocketName({card: slot.card});
   const p = slot.card, code = p.tag === "center" ? "" : codeIn(p);
   return cleanName(p.name) + " (" + [code, labelOf(p)].filter(Boolean).join(" ") + ")";
@@ -288,8 +293,43 @@ export function PackPicker({list, onPick, onHold, onClose}) {
     </div>`;
 }
 
+// ---------- picking a field center card to decorate with: this set's first, then any set's (newest first) ----------
+const CENTER_WORDS = /^Field Center (?:Token|Card)\s*:?\s*/i, CENTER = /^field center\b/i, SET_AFTER = /\s*\(([^()]+)\)\s*$/;
+// "Field Center Token: Magician of Dark Chaos (Chaos Origins)": "Magician of Dark Chaos"; and its set, "Chaos Origins"
+export const centerName = p => cleanName(p.name).replace(CENTER_WORDS, "").replace(SET_AFTER, "") || cleanName(p.name);
+const centerSet = p => p.goesWith || ((SET_AFTER.exec(cleanName(p.name)) || [])[1]) || "";
+export function CenterPicker({list, onPick, onClose}) {
+  const [all, setAll] = useState(null);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let live = true;
+    search("field center", {limit: 600}).then(r => {
+      if (!live) return;
+      const date = p => p.goesWithDate || p.setDate || "";
+      setAll(r.items.filter(p => p.tag === "center" || CENTER.test(p.name)).sort((a, b) => date(b).localeCompare(date(a)) || centerName(a).localeCompare(centerName(b))));
+    });
+    return () => { live = false; };
+  }, []);
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = p => words.every(w => (p.name + " " + centerSet(p) + " " + (p.number || "")).toLowerCase().includes(w));
+  const mine = all ? all.filter(p => list.kind === "set" && p.goesWith === list.name && matches(p)) : [];
+  const others = all ? all.filter(p => !mine.includes(p) && matches(p)) : [];
+  const tiles = ps => html`<div class="pockets pack-pick">${ps.map(p => html`<button type="button" class="pocket" key=${p.id} onClick=${() => onPick(p)}>
+    <${Sleeve} p=${p}/><div class="pocket-tag"><span>${centerName(p)}${centerSet(p) ? html`<br/><small>${centerSet(p)}</small>` : null}</span></div></button>`)}</div>`;
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="centerTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="centerTitle">Add a field center</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <div class="search" style="margin:0 0 14px"><${Icon} name="search"/><input class="input" type="search" placeholder="A card on it, or its set" value=${text} onInput=${e => setText(e.target.value)} aria-label="Find a field center"/></div>
+      ${all === null ? html`<p class="hint">Finding field center cards…</p>` : null}
+      ${mine.length ? html`<h3 class="pick-h">This set's</h3>${tiles(mine)}` : null}
+      ${others.length ? html`${mine.length ? html`<h3 class="pick-h">Every other set's</h3>` : null}${tiles(others.slice(0, 120))}` : null}
+      ${all && !mine.length && !others.length ? html`<p class="hint">${text.trim() ? "No field center matches “" + text.trim() + "”." : "No field center cards in the card list yet."}</p>` : null}
+    </div>`;
+}
+
 // ---------- arranging: tap a pocket, then tap the pocket it goes in ----------
-export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onLeaveOut, onAdjust, onRename, onRemove, onLeave, onCancel, onUndo, onDone}) {
+export function ArrangeBar({picked, placing, onAddPack, onAddCenter, onAddGap, onAddCopy, onLeaveOut, onAdjust, onRename, onRemove, onLeave, onCancel, onUndo, onDone}) {
   if (placing) return html`<div class="arrange-bar" role="status">
     <span>Tap the pocket where the ${placing.what} goes.</span>
     <span class="arrange-actions"><button type="button" onClick=${onCancel}>Cancel</button></span></div>`;
@@ -299,11 +339,21 @@ export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onL
       ${picked.hold ? html`<button type="button" onClick=${onRename}>Rename</button>` : null}
       ${picked.card ? html`<button type="button" onClick=${onAddCopy}>Add a copy</button>` : null}
       ${picked.card && !picked.copy ? html`<button type="button" onClick=${onLeaveOut}>Leave out</button>` : null}
-      ${picked.pack || picked.hold || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
+      ${picked.pack || picked.hold || picked.center || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
       <button type="button" onClick=${onLeave}>Leave it here</button></span></div>`;
+  return html`<${IdleBar} onAddPack=${onAddPack} onAddCenter=${onAddCenter} onAddGap=${onAddGap} onUndo=${onUndo} onDone=${onDone}/>`;
+}
+// (what can be added, behind one button: the bar stays small on a phone, clear of the pockets)
+function IdleBar({onAddPack, onAddCenter, onAddGap, onUndo, onDone}) {
+  const [adding, setAdding] = useState(false);
+  const pick = f => () => { setAdding(false); f(); };
+  if (adding) return html`<div class="arrange-bar" role="status">
+    <span>Add to the binder:</span>
+    <span class="arrange-actions"><button type="button" onClick=${pick(onAddPack)}>Pack art</button><button type="button" onClick=${pick(onAddCenter)}>Field center</button>
+      <button type="button" onClick=${pick(onAddGap)}>Empty spot</button><button type="button" onClick=${() => setAdding(false)}>Cancel</button></span></div>`;
   return html`<div class="arrange-bar" role="status">
     <span>Hold a card and drag it, or tap it then tap where it goes.</span>
-    <span class="arrange-actions"><button type="button" onClick=${onAddPack}>Pack art</button><button type="button" onClick=${onAddGap}>Empty spot</button>
+    <span class="arrange-actions"><button type="button" aria-label="Add pack art, a field center or an empty spot" onClick=${() => setAdding(true)}><${Icon} name="plus"/>Add</button>
       ${onUndo ? html`<button type="button" onClick=${onUndo}>Undo</button>` : null}<button type="button" class="arrange-done" onClick=${onDone}>Done</button></span></div>`;
 }
 
