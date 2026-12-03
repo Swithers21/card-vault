@@ -152,7 +152,7 @@ function product(r) {
   if (raw) for (let i = 0; i + 6 <= raw.length; i += 6) prices[EDS[raw[i]]] = {m: raw[i + 1], low: raw[i + 2], d1: raw[i + 3], d7: raw[i + 4], d30: raw[i + 5]};
   const out = {id, set: c.set[r], setId: s[0], setName: s[1], setCode: s[2], setDate: s[3], name: C.names[c.name[r]], number: c.num[r],
     rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], tag: TAGS[tagOf[r]], goesWith: homeOf.has(r) ? C.sets[homeOf.get(r)][1] : undefined,
-    noPhoto: !!(k & 4), prices};
+    noPhoto: !!(k & 4), scan: !!(k & 8), prices};
   // (no TCGplayer photo: others to show, then the copy of the card's picture kept with the site)
   if (k & 4) {
     out.alt = photosFor(r);

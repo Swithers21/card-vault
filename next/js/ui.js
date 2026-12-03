@@ -50,13 +50,14 @@ let IMG = null;
 try { IMG = localStorage.getItem("cvn.img"); } catch (e) { /* (storage off) */ }
 const tcgImg = (id, s) => IMG ? IMG.replace("{id}", id).replace("{size}", s) : "https://tcgplayer-cdn.tcgplayer.com/product/" + id + "_" + s + ".jpg";
 // the pictures to try for a printing, in order: [[address, similar?]]. Its own TCGplayer photo (the big one first, if
-// asked for); for one TCGplayer has no photo of, another product's (data.js: p.alt) then the copy of the card's picture
-// kept with the site (p.pkey: YGOPRODeck's, for cards no printing of which has a photo yet), "similar" photos. If none
-// loads, a drawn stand-in.
+// asked for); for one TCGplayer has no photo of, the site's scan of that exact print (p.scan: Yugipedia's, kept as
+// card-scans-en/<id>.jpg), then "similar" photos: another product's (p.alt), then the copy of the card's picture kept
+// with the site (p.pkey: YGOPRODeck's, for cards no printing of which has a photo yet). If none loads, a drawn stand-in.
 export function photosOf(p, size) {
   if (!p) return [];
   const out = [], add = (id, similar) => { if (size === "big") out.push([tcgImg(id, "in_1000x1000"), similar]); out.push([tcgImg(id, "200w"), similar]); };
   if (!p.noPhoto) add(p.id, false);
+  if (p.scan) out.push(["../card-scans-en/" + p.id + ".jpg", false]);
   for (const id of p.alt || []) add(id, true);
   if (p.pkey) out.push(["../card-images/" + p.pkey + ".jpg", true]);
   return out;

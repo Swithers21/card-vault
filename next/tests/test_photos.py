@@ -47,7 +47,7 @@ def jpeg():
 class Photos(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.url, cls.stop = site(PRODUCTS, GROUPS)
+        cls.url, cls.stop = site(PRODUCTS, GROUPS, scans={150})                         # (the site keeps an exact scan of 150)
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch()
         cls.jpg = jpeg()
@@ -58,7 +58,7 @@ class Photos(unittest.TestCase):
         cls.pw.stop()
         cls.stop()
 
-    def open(self, have=(), hosted=()):
+    def open(self, have=(), hosted=(), scans=("150",)):
         """The app, with TCGplayer having photos of just the products in have (ids, or (id, size)), and the site
         keeping pictures for the names in hosted."""
         ctx = self.browser.new_context(viewport={"width": 673, "height": 957})
@@ -82,6 +82,15 @@ class Photos(unittest.TestCase):
                 route.fulfill(status=404, body="")
         ctx.route("https://tcgplayer-cdn.tcgplayer.com/**", cdn)
         ctx.route("**/card-images/*.jpg", kept)
+
+        def scan(route):
+            pid = route.request.url.rsplit("/", 1)[1][:-4]
+            asked.append("scan:" + pid)
+            if pid in scans:
+                route.fulfill(status=200, content_type="image/jpeg", body=self.jpg)
+            else:
+                route.fulfill(status=404, body="")
+        ctx.route("**/card-scans-en/*.jpg", scan)
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -137,6 +146,20 @@ class Photos(unittest.TestCase):
         # a box: its other print run
         src, _ = self.slab(page, 130)
         self.assertTrue(src.endswith("/product/131_in_1000x1000.jpg"), src)
+
+    def test_an_exact_scan_comes_first(self):
+        page, asked = self.open(have={151})
+        src, similar = self.slab(page, 150)
+        self.assertTrue(src.endswith("/card-scans-en/150.jpg"), src)                     # (that very print: not "similar")
+        self.assertFalse(similar)
+        self.assertEqual(page.evaluate("window.cvn.data.products([150, 152]).then(ps => ps.map(p => p.scan))"), [True, False])
+        # one without a scan never asks for one
+        self.slab(page, 152)
+        self.assertNotIn("scan:152", asked)
+        # the scan isn't there (yet): what came before
+        page2, _ = self.open(have=set(), scans=())
+        src, similar = self.slab(page2, 150)
+        self.assertIsNone(src)
 
     def test_a_token_with_no_photo_shows_its_name(self):
         page, asked = self.open(have={151, 153})

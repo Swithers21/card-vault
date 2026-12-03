@@ -67,6 +67,34 @@ jobs:
           CARDVAULT_PAUSE: "0.2"
         run: python update_tcgplayer_data.py
 
+      # Exact pictures of the printings TCGplayer has no photo of (a set's tokens, Winner's Pack cards, reprints, promos):
+      # Yugipedia's scan of each English print, for the new Card Vault. Yugipedia asks sites to keep their own copy of the
+      # pictures they use, so the folder is kept between runs and a picture is never downloaded twice; a few hundred a
+      # run, at Yugipedia's pace (one request a second), until all are done.
+      - name: Bring back the English card scans kept so far
+        uses: actions/cache/restore@v6
+        with:
+          path: card-scans-en
+          key: card-scans-en-${{ github.run_id }}
+          restore-keys: card-scans-en-
+
+      - name: English card scans from Yugipedia (cards TCGplayer has no photo of)
+        if: hashFiles('next/tools/tcg_scans.py') != ''
+        continue-on-error: true   # the new app then shows the pictures it had
+        timeout-minutes: 13
+        env:
+          CARDVAULT_EN_SCANS_MINUTES: "10"
+        run: |
+          python -m pip install --quiet --disable-pip-version-check Pillow || true
+          if [ -f tcgplayer-data.js ]; then python next/tools/tcg_scans.py | tee en-scans.log; echo "::notice title=English card scans::$(tail -n 1 en-scans.log)"; fi
+
+      - name: Keep the English card scans for tomorrow
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: card-scans-en
+          key: card-scans-en-${{ github.run_id }}
+
       # The new Card Vault (next/, published at /next/): its card data, from the same prices. If this fails, the website
       # still publishes (the new app keeps its last data).
       - name: The new Card Vault's card data
@@ -289,6 +317,8 @@ jobs:
           echo "$(ls _site/card-images | wc -l) card pictures"
           if [ -d card-scans ]; then find card-scans -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' -o -name '*.gif' -o -name '*.webp' \) -exec cp {} _site/card-scans/ \;; fi
           echo "$(ls _site/card-scans | wc -l) card scans"
+          if ls card-scans-en/*.jpg >/dev/null 2>&1; then mkdir -p _site/card-scans-en && cp card-scans-en/*.jpg _site/card-scans-en/; fi
+          echo "$( (ls _site/card-scans-en 2>/dev/null || true) | wc -l) English card scans"
           python card_history.py _site/history || echo "No price history files this time."
           ls -la _site
 

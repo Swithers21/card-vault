@@ -39,7 +39,21 @@ def read_tcg_data(path):
     return json.loads(text[start:text.rindex(";")])
 
 
-def build(data):
+def scanned(scans_dir):
+    """The products with an exact scan kept in scans_dir (tcg_scans.py: <product id>.jpg, listed in index.json)."""
+    try:
+        with open(os.path.join(scans_dir, "index.json"), "r", encoding="utf-8") as handle:
+            idx = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return set()
+    out = set()
+    for pid, v in ((idx or {}).get("scans") or {}).items():
+        if str(pid).isdigit() and isinstance(v, dict) and v.get("f") and os.path.isfile(os.path.join(scans_dir, v["f"])):
+            out.add(int(pid))
+    return out
+
+
+def build(data, scans=frozenset()):
     groups, rarities, subtypes = data["groups"], data["rarities"], data["subtypes"]
     products = data["products"]
     # sets, in the order TCGplayer released them (newest first); unknown dates last
@@ -53,12 +67,15 @@ def build(data):
         pid, gi, name, number, ri, prices = row[0], row[1], row[2], row[3], row[4], row[5]
         sealed = len(row) > 6 and row[6] == 1
         no_photo = len(row) > 7 and row[7] == 1
-        # kind: 0 a card, 1 sealed, 2 a token (an unnumbered one TCGplayer files with sealed), +4 no photo yet
+        # kind: 0 a card, 1 sealed, 2 a token (an unnumbered one TCGplayer files with sealed), +4 no photo yet, +8 the
+        # site keeps an exact scan of it (card-scans-en/<id>.jpg, from Yugipedia)
         kind = 0
         if sealed:
             kind = 2 if TOKEN.search(name) and not NOT_TOKEN.search(name) else 1
         if no_photo:
             kind += 4
+            if pid in scans:
+                kind += 8
         if name not in name_at:
             name_at[name] = len(names)
             names.append(name)
@@ -191,10 +208,12 @@ def main(argv):
     if len(argv) != 3:
         print(__doc__)
         return 2
-    catalog, prices = build(read_tcg_data(argv[1]))
+    scans = scanned(os.environ.get("CARDVAULT_EN_SCANS_DIR", os.path.join(os.path.dirname(os.path.abspath(argv[1])), "card-scans-en")))
+    catalog, prices = build(read_tcg_data(argv[1]), scans)
     v = write(argv[2], catalog, prices)
     n = len(catalog["cards"]["id"])
-    print("New Card Vault data: %d printings in %d sets, %d priced (%s)" % (n, len(catalog["sets"]), len(prices["prices"]["id"]), v))
+    print("New Card Vault data: %d printings in %d sets, %d priced, %d exact scans (%s)" % (n, len(catalog["sets"]), len(prices["prices"]["id"]),
+          sum(1 for k in catalog["cards"]["kind"] if k & 8), v))
     return 0
 
 
