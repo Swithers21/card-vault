@@ -1,5 +1,5 @@
 """A master set's binder as it is in real life: pages of 4, 9, 12 or 16 pockets, the cards in your own order (tap a
-pocket, then the pocket it goes in), pack art, extra copies (decoration) and empty pockets anywhere, kept when tokens
+pocket, then the pocket it goes in; or drag it there), pack art, extra copies (decoration) and empty spots anywhere, kept when tokens
 are turned off and on, and the set's own order back in one tap.  Run: python -m unittest discover -s next/tests
 """
 import unittest
@@ -100,7 +100,7 @@ class Binder(unittest.TestCase):
         self.assertEqual(self.tags(page)[:2], ["EN005 Common", "EN001 Common"])
         self.assertEqual(page.locator("a.pocket").count(), 11)                          # (pockets open the card again)
 
-    def test_pack_art_and_an_empty_pocket(self):
+    def test_pack_art_and_an_empty_spot(self):
         page = self.open()
         self.arrange(page)
         page.locator(".arrange-bar button", has_text="Pack art").click()
@@ -112,18 +112,26 @@ class Binder(unittest.TestCase):
         self.assertIn("Other Set Booster Pack", page.locator(".pack-pick").last.inner_text())
         page.locator(".pack-pick .pocket").first.click()
         page.wait_for_selector(".sheet", state="detached")
-        self.assertIn("Moving the pack art", page.inner_text(".arrange-bar"))
-        self.assertEqual(self.tags(page)[0], "Pack art")                                # (in the first pocket, to move)
-        self.tap(page, "Card 4 (EN004")
-        page.wait_for_function("document.querySelectorAll('.pocket-tag span')[4].textContent === 'Pack art'")
+        self.assertIn("Tap the pocket where the pack art goes", page.inner_text(".arrange-bar"))
+        self.assertEqual(page.locator(".pocket").count(), 11)                          # (nothing moves until it's placed)
+        self.tap(page, "Card 4 (EN004")                                                # (it goes in that pocket; Card 4 shifts along)
+        page.wait_for_function("document.querySelectorAll('.pocket-tag span')[3].textContent === 'Pack art'")
+        self.assertEqual(self.tags(page)[4], "EN004 Common")
         self.assertIn("0 of 11", page.inner_text(".worth"))                            # (pack art isn't a card to collect)
-        page.locator(".arrange-bar button", has_text="Empty pocket").click()
-        page.locator(".arrange-bar button", has_text="Leave it here").click()
-        self.assertEqual(self.tags(page)[0], "Empty pocket")
+        # an empty spot, just where it's wanted
+        page.locator(".arrange-bar button", has_text="Empty spot").click()
+        self.assertIn("Tap the pocket where the empty spot goes", page.inner_text(".arrange-bar"))
+        self.tap(page, "Card 2 (EN002")
+        page.wait_for_function("document.querySelectorAll('.pocket-tag span')[1].textContent === 'Empty spot'")
+        self.assertEqual(self.tags(page)[:3], ["EN001 Common", "Empty spot", "EN002 Common"])
         self.assertEqual(page.locator(".page").nth(1).locator(".pocket").count(), 4)   # (13 pockets: 9 and 4)
         lay = self.layout(page)
-        self.assertTrue(lay[0].startswith("gap:") and lay[5].startswith("pack:120:"), lay)
-        # taking the empty pocket out again
+        self.assertTrue(lay[1].startswith("gap:") and lay[4].startswith("pack:120:"), lay)
+        # changing your mind
+        page.locator(".arrange-bar button", has_text="Empty spot").click()
+        page.locator(".arrange-bar button", has_text="Cancel").click()
+        self.assertEqual(page.locator(".pocket-gap").count(), 1)
+        # taking the empty spot out again
         page.locator(".pocket-gap").click()
         page.locator(".arrange-bar button", has_text="Remove").click()
         page.wait_for_function("document.querySelectorAll('.pocket-gap').length === 0")
@@ -269,6 +277,73 @@ class Binder(unittest.TestCase):
         page.locator(".arrange-bar button", has_text="Remove").click()
         page.wait_for_function("document.querySelectorAll('.pocket').length === 12")
         self.assertEqual(sum(1 for k in self.layout(page) if str(k).startswith("copy:110:")), 1)
+
+    def centre(self, page, label):
+        b = page.locator(".pocket[aria-label^='%s']" % label).bounding_box()
+        return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+
+    def test_dragging_a_card_where_it_goes(self):
+        page = self.open()
+        self.arrange(page)
+        # with a mouse: just drag
+        (x1, y1), (x2, y2) = self.centre(page, "Card 5 (EN005"), self.centre(page, "Card 1 (EN001")
+        page.mouse.move(x1, y1)
+        page.mouse.down()
+        page.mouse.move(x1 + 15, y1 + 10, steps=3)
+        page.wait_for_selector(".drag-ghost")
+        page.mouse.move(x2, y2, steps=8)
+        self.assertEqual(page.locator(".pocket.drop-here").get_attribute("aria-label")[:6], "Card 1")
+        page.mouse.up()
+        page.wait_for_function("document.querySelector('.pocket-tag span').textContent.includes('EN005')")
+        self.assertEqual(self.tags(page)[:3], ["EN005 Common", "EN001 Common", "EN002 Common"])
+        self.assertEqual(page.locator(".drag-ghost").count(), 0)
+        self.assertEqual(page.locator(".pocket.picked").count(), 0)                     # (a drag isn't also a tap)
+        self.assertEqual(self.layout(page)[:2], [104, 100])
+        # dragged and put back where it was: nothing moves, and it isn't picked up either
+        (x1, y1) = self.centre(page, "Card 3 (EN003")
+        page.mouse.move(x1, y1)
+        page.mouse.down()
+        page.mouse.move(x1 + 40, y1 + 30, steps=4)
+        page.mouse.move(x1, y1, steps=4)
+        page.mouse.up()
+        page.wait_for_timeout(150)
+        self.assertEqual(page.locator(".pocket.picked").count(), 0)
+        self.assertEqual(self.layout(page)[:2], [104, 100])
+        # held near the bottom of the screen, the binder scrolls along
+        (x1, y1) = self.centre(page, "Card 4 (EN004")
+        bar = page.locator(".arrange-bar").bounding_box()
+        page.mouse.move(x1, y1)
+        page.mouse.down()
+        page.mouse.move(x1, y1 + 20, steps=3)
+        page.mouse.move(x1, bar["y"] - 20, steps=6)
+        page.wait_for_function("window.scrollY > 100")
+        page.mouse.move(x1, 20, steps=3)                                                # (let go over the header: no pocket, nothing moves)
+        page.mouse.up()
+        self.assertEqual(self.layout(page)[:5], [104, 100, 101, 102, 103])
+        page.evaluate("window.scrollTo(0, 0)")
+        page.wait_for_timeout(100)
+        # on a phone: hold, then drag
+        (x1, y1), (x2, y2) = self.centre(page, "Card 6 (EN006"), self.centre(page, "Card 2 (EN002")
+        touch = """([type, x, y, on]) => { const o = {pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, bubbles: true};
+            (on ? document.querySelector(".pocket[aria-label^='" + on + "']") : window).dispatchEvent(new PointerEvent(type, o)); }"""
+        page.evaluate(touch, ["pointerdown", x1, y1, "Card 6 (EN006"])
+        page.wait_for_timeout(450)
+        self.assertEqual(page.locator(".drag-ghost").count(), 1)
+        page.evaluate(touch, ["pointermove", (x1 + x2) / 2, (y1 + y2) / 2, None])
+        page.evaluate(touch, ["pointermove", x2, y2, None])
+        page.evaluate(touch, ["pointerup", x2, y2, None])
+        page.wait_for_function("[...document.querySelectorAll('.pocket-tag span')].map(s => s.textContent).indexOf('EN006 Common') === 2", timeout=5000)
+        # a quick swipe on a phone scrolls; it doesn't drag
+        (x1, y1) = self.centre(page, "Card 7 (EN007")
+        page.evaluate(touch, ["pointerdown", x1, y1, "Card 7 (EN007"])
+        page.wait_for_timeout(60)
+        page.evaluate(touch, ["pointermove", x1, y1 - 40, None])
+        page.wait_for_timeout(400)
+        self.assertEqual(page.locator(".drag-ghost").count(), 0)
+        page.evaluate(touch, ["pointerup", x1, y1 - 40, None])
+        before = self.layout(page)
+        page.wait_for_timeout(200)
+        self.assertEqual(self.layout(page), before)
 
 
 if __name__ == "__main__":
