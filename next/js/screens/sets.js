@@ -6,7 +6,7 @@ import {db, useDb, put, remove} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts, ruleCards} from "../data.js";
 import {TEMPLATES, hasRules, rulesSummary, RulesEditor, RulesPreview, RulesSheet} from "./rules.js";
 import {back, go} from "../nav.js";
-import {arrange, moved, saveLayout, newPack, newGap, newCopy, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
+import {arrange, moved, saveLayout, newPack, newGap, newCopy, newHold, fitOf, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, PackHold, FitSheet, HoldSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
 const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
@@ -90,10 +90,10 @@ export function SetScreen({id}) {
   const owned = useMemo(() => ownedPids(store.items), [store.items]);
   const [show, setShow] = useState("all");
   const [adding, setAdding] = useState(false);
-  const [sheet, setSheet] = useState(null);          // "binder", "pack" (adding pack art) or "fit" (cutting it to fit)
+  const [sheet, setSheet] = useState(null);          // "binder", "pack" (adding pack art), "fit" (cutting it to fit), "hold" (a stand-in's name)
   const [arranging, setArranging] = useState(false);
   const [picked, setPicked] = useState(null);        // the pocket being moved (its key)
-  const [placing, setPlacing] = useState(null);      // a new empty spot or pack art waiting for its pocket: {key, what}
+  const [placing, setPlacing] = useState(null);      // a new empty spot or pack art waiting for its pocket: {key, what, label}
   const [zoomAt, setZoomAt] = useState(null);        // flipping: the card up close (its place among the pockets)
   const [undo, setUndo] = useState(null);
   const layout = list && list.layout;
@@ -113,16 +113,16 @@ export function SetScreen({id}) {
   const stop = () => { toast("Stopped tracking " + list.name, remove("lists", list.id)); go("sets"); };
   // arranging: drag a pocket where it goes, or tap it, then the pocket it goes in
   const keys = slots.map(x => x.key), keyOf = new Map(keys.map(k => [String(k), k]));
-  const commit = next => { const u = saveLayout(list, next); setUndo(() => u); };
+  const commit = (next, labels) => { const u = saveLayout(list, next, undefined, labels); setUndo(() => u); };
   const drop = (a, b) => { if (keyOf.has(a) && keyOf.has(b)) commit(moved(keys, keyOf.get(a), keyOf.get(b))); setPicked(null); };
   const tap = slot => {
     // (a new empty spot or pack art goes in the pocket tapped; what was there shifts along)
-    if (placing) { const next = keys.slice(); next.splice(next.indexOf(slot.key), 0, placing.key); commit(next); setPlacing(null); return; }
+    if (placing) { const next = keys.slice(); next.splice(next.indexOf(slot.key), 0, placing.key); commit(next, placing.label != null ? {[placing.key]: placing.label} : null); setPlacing(null); return; }
     if (picked == null) { setPicked(slot.key); return; }
     if (picked !== slot.key) commit(moved(keys, picked, slot.key));
     setPicked(null);
   };
-  const place = (key, what) => { setPicked(null); setSheet(null); setPlacing({key, what}); };
+  const place = (key, what, label) => { setPicked(null); setSheet(null); setPlacing({key, what, label}); };
   // an extra copy: next to the one picked, then picked itself, to go where it's tapped
   const addCopy = () => {
     const slot = slots.find(x => x.key === picked);
@@ -138,14 +138,15 @@ export function SetScreen({id}) {
   const zoomable = flipView ? shown.filter(x => x.card || x.pack) : [];
   const pocket = (slot, bare) => {
     const have = slot.card && full.get(slot.key), on = picked === slot.key;
-    const cls = "pocket" + (slot.card && !have ? " missing" : "") + (slot.pack ? " pocket-pack" : "") + (slot.gap ? " pocket-gap" : "") + (on ? " picked" : "");
+    const cls = "pocket" + (slot.card && !have ? " missing" : "") + (slot.pack ? " pocket-pack" : "") + (slot.hold ? " pocket-hold" : "") + (slot.gap ? " pocket-gap" : "") + (on ? " picked" : "");
     const p = slot.card;
     const inner = slot.gap ? html`<div class="sleeve"></div><div class="pocket-tag"><span>Empty spot</span></div>`
-      : slot.pack ? html`<${PackArt} p=${prods.get(slot.pack) || null} fit=${list.fit && list.fit[slot.key]}/><div class="pocket-tag"><span>Pack art</span></div>`
+      : slot.pack ? html`<${PackArt} p=${prods.get(slot.pack) || null} fit=${fitOf(list, slot.key)}/><div class="pocket-tag"><span>Pack art</span></div>`
+      : slot.hold ? html`<${PackHold} label=${(list.labels || {})[slot.key]}/><div class="pocket-tag"><span>Pack art (stand-in)</span></div>`
       : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : list.kind === "set" ? codeIn(p) : p.number || ""} ${labelOf(p)}${slot.copy ? " (extra)" : ""}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
     if (arranging) return html`<button type="button" class=${cls} key=${slot.key} data-key=${String(slot.key)} aria-pressed=${on} aria-label=${pocketName(slot)}
       onPointerDown=${placing ? null : e => dragPocket(e, drop)} onClick=${() => tap(slot)}>${inner}</button>`;
-    if (slot.gap) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
+    if (slot.gap || slot.hold) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
     if (bare) return html`<button type="button" class=${cls} key=${slot.key} title=${pocketName(slot)} aria-label=${"Up close: " + pocketName(slot)} onClick=${() => setZoomAt(zoomable.indexOf(slot))}>${inner}</button>`;
     return html`<a class=${cls} key=${slot.key} href=${"#/card/" + (slot.pack || p.id)} title=${bare ? pocketName(slot) : null}>${inner}</a>`;
   };
@@ -174,14 +175,15 @@ export function SetScreen({id}) {
     <div class="btn-row" style="margin-top:28px"><button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
     ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}
     ${zoomAt != null && zoomable[zoomAt] ? html`<${ZoomCard} at=${zoomAt} onAt=${setZoomAt} onClose=${() => setZoomAt(null)}
-      items=${zoomable.map(x => ({key: x.key, p: x.card || prods.get(x.pack) || null, pack: !!x.pack, fit: list.fit && list.fit[x.key], have: x.card ? full.get(x.key) : true}))}/>` : null}
+      items=${zoomable.map(x => ({key: x.key, p: x.card || prods.get(x.pack) || null, pack: !!x.pack, fit: fitOf(list, x.key), have: x.card ? full.get(x.key) : true}))}/>` : null}
     ${sheet === "binder" ? html`<${BinderSheet} list=${list} onClose=${() => setSheet(null)} onArrange=${() => { setShow("all"); setArranging(true); setSheet(null); }}/>` : null}
     ${sheet === "rules" ? html`<${RulesSheet} list=${list} onClose=${() => setSheet(null)}/>` : null}
-    ${sheet === "pack" ? html`<${PackPicker} list=${list} onPick=${p => place(newPack(p.id), "pack art")} onClose=${() => setSheet(null)}/>` : null}
+    ${sheet === "pack" ? html`<${PackPicker} list=${list} onPick=${p => place(newPack(p.id), "pack art")} onHold=${label => place(newHold(), "stand-in", label)} onClose=${() => setSheet(null)}/>` : null}
+    ${sheet === "hold" && picked != null && String(picked).startsWith("hold:") ? html`<${HoldSheet} list=${list} slotKey=${picked} onClose=${() => { setSheet(null); setPicked(null); }}/>` : null}
     ${sheet === "fit" && picked != null && String(picked).startsWith("pack:") ? html`<${FitSheet} list=${list} slotKey=${picked} p=${prods.get(+String(picked).split(":")[1]) || null}
       onClose=${() => { setSheet(null); setPicked(null); }}/>` : null}
     ${arranging && !sheet ? html`<${ArrangeBar} picked=${picked == null ? null : slots.find(x => x.key === picked)} placing=${placing} onCancel=${() => setPlacing(null)}
-      onAddPack=${() => setSheet("pack")} onAddGap=${() => place(newGap(), "empty spot")} onAdjust=${() => setSheet("fit")}
+      onAddPack=${() => setSheet("pack")} onAddGap=${() => place(newGap(), "empty spot")} onAdjust=${() => setSheet("fit")} onRename=${() => setSheet("hold")}
       onRemove=${() => { const u = saveLayout(list, keys, picked); setUndo(() => u); setPicked(null); }} onAddCopy=${addCopy} onLeaveOut=${() => { const slot = slots.find(x => x.key === picked); if (slot && slot.card) toast("Left out " + cleanName(slot.card.name), put("lists", Object.assign({}, list, {skip: (list.skip || []).concat(slot.card.id)}))); setPicked(null); }} onLeave=${() => setPicked(null)}
       onUndo=${undo ? () => { undo(); setUndo(null); setPicked(null); } : null} onDone=${endArranging}/>` : null}`;
 }

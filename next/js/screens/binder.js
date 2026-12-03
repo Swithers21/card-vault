@@ -2,8 +2,12 @@
 // and pack art or an empty spot wherever you keep one. Kept on the checklist (and synced with it):
 //   per     pockets on a page (9 unless chosen)
 //   layout  the pockets in order: a card's product id, "copy:<product id>:<k>" an extra copy of it (decoration: a
-//           second field center, say), "pack:<product id>:<k>" a pack's art, "gap:<k>" an empty spot
-//   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
+//           second field center, say), "pack:<product id>:<k>" a pack's art, "hold:<k>" a stand-in for a pack's art
+//           (a pack with no photo, or none to be had), "gap:<k>" an empty spot
+//   fit     how a pack art is cut to fill its pocket, if cut its own way: {"pack:...": {z, x, y}}
+//   packFit how every other pack art is cut (one cut for them all, set from any of them: {z, x, y})
+//   packSame false: changing a pack art's cut changes just that one (otherwise, every pack art's)
+//   labels  what a stand-in for a pack's art says: {"hold:...": "Chaos Origins"}
 //   view    "flip": shown like a binder, two pages at a time (otherwise the pages go down the screen)
 //   look    its colours when flipping: {binder, page, sleeve} (the cards you have shown in sleeves of that colour)
 import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, codeIn, toast, uid, photosOf, plural} from "../ui.js";
@@ -21,9 +25,11 @@ export const pageMinOf = per => PAGE_MIN[per] || 300;
 
 const isPack = k => typeof k === "string" && k.startsWith("pack:");
 const isGap = k => typeof k === "string" && k.startsWith("gap:");
+const isHold = k => typeof k === "string" && k.startsWith("hold:");
 const isCopy = k => typeof k === "string" && k.startsWith("copy:");
 
-// the binder's pockets in order: [{key, card} | {key, card, copy: true} | {key, pack: product id} | {key, gap: true}]. An
+// the binder's pockets in order: [{key, card} | {key, card, copy: true} | {key, pack: product id} | {key, hold: true} |
+// {key, gap: true}]. An
 // extra copy shows while its card does (a field center's, unless field centers are turned off). A card the layout doesn't
 // place (new to the set, or turned back on) goes after the card before it in the set's order (the set's first card:
 // before the first card, so pack art at the front stays at the front).
@@ -40,6 +46,7 @@ export function arrange(cards, layout) {
       const p = byId.get(+k.split(":")[1]);
       if (p) out.push({key: k, card: p, copy: true});
     } else if (isPack(k)) out.push({key: k, pack: +k.split(":")[1]});
+    else if (isHold(k)) out.push({key: k, hold: true});
     else if (isGap(k)) out.push({key: k, gap: true});
   }
   let before = null;
@@ -77,16 +84,21 @@ export function keepHidden(keys, old) {
   for (const k of keys) { out.push(k); if (after.has(k)) out.push(...after.get(k)); }
   return out;
 }
-export const saveLayout = (list, keys, without) => {
-  // (without: a pocket taken out, gone from the order whether shown or not)
-  const layout = keepHidden(keys.filter(k => k !== without), (list.layout || []).filter(k => k !== without)), fit = {};
+export const saveLayout = (list, keys, without, labels) => {
+  // (without: a pocket taken out, gone from the order whether shown or not; labels: stand-ins' words to add)
+  const layout = keepHidden(keys.filter(k => k !== without), (list.layout || []).filter(k => k !== without)), fit = {}, words = {};
   for (const k of Object.keys(list.fit || {})) if (layout.includes(k)) fit[k] = list.fit[k];   // (a pack art taken out: its cut too)
-  return put("lists", Object.assign({}, list, {layout, fit}));
+  const all = Object.assign({}, list.labels || {}, labels || {});
+  for (const k of Object.keys(all)) if (layout.includes(k)) words[k] = all[k];                  // (a stand-in taken out: its words too)
+  return put("lists", Object.assign({}, list, {layout, fit, labels: words}));
 };
+// how a pack art is cut: its own cut, or the binder's one for every pack art
+export const fitOf = (list, key) => (list.fit && list.fit[key]) || list.packFit || undefined;
 // (each pocket's own short name: the random end of an id, so two added at once never share one)
 const tag = () => uid().slice(-8);
 export const newPack = id => "pack:" + id + ":" + tag();
 export const newGap = () => "gap:" + tag();
+export const newHold = () => "hold:" + tag();
 export const newCopy = id => "copy:" + id + ":" + tag();
 // which pockets are filled: a card's own pocket by your first copy (wherever its extra copies are), each extra copy by
 // one more, in binder order. owned: product id -> how many you have
@@ -106,6 +118,7 @@ export function pocketName(slot) {
   if (!slot) return "";
   if (slot.gap) return "the empty spot";
   if (slot.pack) return "the pack art";
+  if (slot.hold) return "the stand-in for pack art";
   if (slot.copy) return "an extra copy of " + pocketName({card: slot.card});
   const p = slot.card, code = p.tag === "center" ? "" : codeIn(p);
   return cleanName(p.name) + " (" + [code, labelOf(p)].filter(Boolean).join(" ") + ")";
@@ -143,22 +156,54 @@ export function PackArt({p, fit}) {
       onLoad=${e => setDims([e.target.naturalWidth || 1, e.target.naturalHeight || 1])} onError=${setTries}/>` : null}
     ${p && !src ? html`<span class="stand-in">${cleanName(p.name)}</span>` : null}</div>`;
 }
-// adjusting a pack art's cut to match the real one: zoom, side to side, up and down
+// a stand-in for a pack's art (a pack with no photo, or none to be had): a pack's shape, with its words
+export function PackHold({label}) {
+  return html`<div class="sleeve pack-hold"><span class="pack-hold-crimp"></span><span class="pack-hold-words"><b>${label || "Pack art"}</b>${label ? html`<small>Pack art</small>` : null}</span><span class="pack-hold-crimp"></span></div>`;
+}
+// adjusting a pack art's cut to match the real one: zoom, side to side, up and down; for every pack art in the binder
+// at once (one cut for them all: the pack art cut its own way goes back to it), or just this one
 export function FitSheet({list, slotKey, p, onClose}) {
-  const [f, setF] = useState((list.fit && list.fit[slotKey]) || {});
-  const save = next => put("lists", Object.assign({}, list, {fit: Object.assign({}, list.fit || {}, {[slotKey]: next})}));
+  const [f, setF] = useState(fitOf(list, slotKey) || {});
+  const [same, setSame] = useState(list.packSame !== false);
+  const packs = (list.layout || []).filter(isPack);
+  const save = (next, all) => {
+    if (all) {
+      const fit = Object.assign({}, list.fit || {});
+      for (const k of packs) delete fit[k];
+      delete fit[slotKey];
+      put("lists", Object.assign({}, list, {packFit: next, fit, packSame: true}));
+    } else put("lists", Object.assign({}, list, {fit: Object.assign({}, list.fit || {}, {[slotKey]: next}), packSame: false}));
+  };
+  const both = (k, v) => { const next = Object.assign({}, f, {[k]: v}); setF(next); return next; };
   const slider = (k, label, lo, hi, dflt) => html`<label class="field"><span>${label}</span>
     <input type="range" min=${lo} max=${hi} step="0.01" value=${f[k] != null ? f[k] : dflt} aria-label=${label}
-      onInput=${e => setF(Object.assign({}, f, {[k]: +e.target.value}))} onChange=${e => save(Object.assign({}, f, {[k]: +e.target.value}))}/></label>`;
+      onInput=${e => both(k, +e.target.value)} onChange=${e => save(both(k, +e.target.value), same)}/></label>`;
   return html`<div class="scrim" onClick=${onClose}></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fitTitle">
       <div class="grabber"></div>
       <div class="sheet-head"><h2 id="fitTitle">Fit the pack art</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
       <div class="fit-sheet"><div class="fit-preview"><${PackArt} p=${p} fit=${f}/></div>
         <div>${slider("z", "Zoom", FIT_LIMITS.z[0], FIT_LIMITS.z[1], 1)}${slider("x", "Left and right", -1, 1, 0)}${slider("y", "Up and down", -1, 1, 0)}
+          <label class="check"><input type="checkbox" checked=${same} onChange=${e => { setSame(e.target.checked); save(f, e.target.checked); }}/>
+            <span>The same cut for every pack art in this binder${packs.length > 1 ? " (all " + packs.length + ")" : ""}</span></label>
           <p class="hint">Starts as a card-sized cut from the middle of the pack. Move it to match how you cut yours.</p>
-          <div class="btn-row"><button class="btn btn-quiet" type="button" onClick=${() => { setF({}); save({}); }}>Reset</button>
+          <div class="btn-row"><button class="btn btn-quiet" type="button" onClick=${() => { setF({}); save({}, same); }}>Reset</button>
             <button class="btn btn-ink" type="button" onClick=${onClose}>Done</button></div></div></div>
+    </div>`;
+}
+
+// renaming a stand-in for pack art
+export function HoldSheet({list, slotKey, onClose}) {
+  const [words, setWords] = useState((list.labels || {})[slotKey] || "");
+  const save = () => { put("lists", Object.assign({}, list, {labels: Object.assign({}, list.labels || {}, {[slotKey]: words.trim().replace(/\s+/g, " ")})})); onClose(); };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="holdTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="holdTitle">The stand-in's name</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <div class="hold-add"><div class="hold-preview"><${PackHold} label=${words.trim()}/></div>
+        <div><label class="field"><span>Name on it</span><input class="input" value=${words} maxlength="60" onInput=${e => setWords(e.target.value)} aria-label="Name on the stand-in"
+          onKeyDown=${e => { if (e.key === "Enter") save(); }}/></label>
+          <div class="btn-row"><button class="btn btn-ink" type="button" onClick=${save}>Save</button></div></div></div>
     </div>`;
 }
 
@@ -197,8 +242,9 @@ export function BinderSheet({list, onClose, onArrange}) {
 }
 
 // ---------- picking a pack's art: the set's packs (and sleeved packs, whose art can differ), or any pack ----------
-export function PackPicker({list, onPick, onClose}) {
+export function PackPicker({list, onPick, onHold, onClose}) {
   const [own, setOwn] = useState(null);
+  const [words, setWords] = useState(list.kind === "set" ? list.name : "");
   const [text, setText] = useState("");
   const [found, setFound] = useState([]);
   useEffect(() => {
@@ -233,20 +279,27 @@ export function PackPicker({list, onPick, onClose}) {
       ${own === null ? html`<p class="hint">Finding the set's packs…</p>` : own.length ? tiles(own) : null}
       <div class="search" style="margin:16px 0 14px"><${Icon} name="search"/><input class="input" type="search" placeholder="Another set's pack" value=${text} onInput=${e => setText(e.target.value)} aria-label="Find a pack"/></div>
       ${found.length ? tiles(found) : text.trim() ? html`<p class="hint">No packs match “${text.trim()}”.</p>` : null}
+      <div class="hold-add">
+        <div class="hold-preview"><${PackHold} label=${words.trim()}/></div>
+        <div><h3>No photo of the pack?</h3><p class="hint">Hold its pocket with a stand-in, with the pack's name on it.</p>
+          <label class="field"><span>Name on it</span><input class="input" value=${words} maxlength="60" onInput=${e => setWords(e.target.value)} aria-label="Name on the stand-in"/></label>
+          <button class="btn" type="button" onClick=${() => onHold(words.trim().replace(/\s+/g, " "))}>Add a stand-in</button></div>
+      </div>
     </div>`;
 }
 
 // ---------- arranging: tap a pocket, then tap the pocket it goes in ----------
-export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onLeaveOut, onAdjust, onRemove, onLeave, onCancel, onUndo, onDone}) {
+export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onLeaveOut, onAdjust, onRename, onRemove, onLeave, onCancel, onUndo, onDone}) {
   if (placing) return html`<div class="arrange-bar" role="status">
     <span>Tap the pocket where the ${placing.what} goes.</span>
     <span class="arrange-actions"><button type="button" onClick=${onCancel}>Cancel</button></span></div>`;
   if (picked) return html`<div class="arrange-bar" role="status">
     <span>Moving ${pocketName(picked)}. Tap the pocket it goes in.</span>
     <span class="arrange-actions">${picked.pack ? html`<button type="button" onClick=${onAdjust}>Adjust</button>` : null}
+      ${picked.hold ? html`<button type="button" onClick=${onRename}>Rename</button>` : null}
       ${picked.card ? html`<button type="button" onClick=${onAddCopy}>Add a copy</button>` : null}
       ${picked.card && !picked.copy ? html`<button type="button" onClick=${onLeaveOut}>Leave out</button>` : null}
-      ${picked.pack || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
+      ${picked.pack || picked.hold || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
       <button type="button" onClick=${onLeave}>Leave it here</button></span></div>`;
   return html`<div class="arrange-bar" role="status">
     <span>Hold a card and drag it, or tap it then tap where it goes.</span>

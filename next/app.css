@@ -301,6 +301,19 @@ a{color:inherit}
 .pack-pick{--cols:3}
 /* pack art cut to fill its pocket (binder.js packCrop places the photo) */
 .sleeve.pack-art{background:#fff}
+/* a stand-in for pack art: a pack's crimped ends, its name in the middle */
+.sleeve.pack-hold{display:grid;grid-template-rows:8% minmax(0,1fr) 8%;container-type:inline-size;color:#eef0f4;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.10) 45%,transparent 60%),linear-gradient(170deg,#4a5060,#262a33 60%,#353a46)}
+.pack-hold-crimp{background:repeating-linear-gradient(90deg,rgba(255,255,255,.28) 0 1.5px,rgba(255,255,255,.06) 1.5px 4px)}
+.pack-hold-words{display:grid;place-content:center;gap:.35em;padding:0 9%;text-align:center;min-width:0}
+.pack-hold-words b{font:700 clamp(.5rem,13cqw,1.15rem)/1.08 var(--cond);overflow-wrap:anywhere}
+.pack-hold-words small{font:600 clamp(.42rem,8cqw,.75rem)/1 var(--semi);opacity:.7}
+.check{display:flex;gap:10px;align-items:flex-start;margin:4px 0 10px;cursor:pointer}
+.check input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--ink)}
+.hold-add{display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px;align-items:start;margin-top:22px;padding-top:18px;border-top:1px solid var(--hair)}
+.hold-add h3{margin:0 0 4px;font:700 1.15rem/1.15 var(--cond)}
+.hold-add .hint{margin:0 0 10px}
+.hold-preview .sleeve{width:100%}
 .sleeve.pack-art img{position:absolute;max-width:none;object-fit:fill}
 .fit-sheet{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:start}
 .fit-sheet input[type=range]{width:100%;accent-color:var(--ink)}
