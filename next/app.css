@@ -169,6 +169,15 @@ a{color:inherit}
 .section-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:26px 0 12px}
 .section-h h2{margin:0;font:700 1.3rem/1.1 var(--cond)}
 .section-h .hint{white-space:nowrap}
+/* your cards under headings (by set, by place) */
+.group-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:22px 0 10px}
+.group-h h2{margin:0;min-width:0;font:700 1.2rem/1.15 var(--cond);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-h .hint{white-space:nowrap}
+.card-group:first-of-type .group-h{margin-top:4px}
+.sort-chip{display:inline-flex;align-items:center;gap:4px}
+.sort-chip svg{width:16px;height:16px;margin-right:-4px}
+/* a new place for a copy */
+.place-new{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 .rows{display:grid;gap:2px;border-radius:16px;overflow:hidden}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 14px;background:var(--case);text-decoration:none;color:inherit;border:0;text-align:left;width:100%}
 .row-title{font:600 1rem/1.25 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

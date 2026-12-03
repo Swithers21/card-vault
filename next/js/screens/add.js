@@ -5,6 +5,39 @@ import {db, useDb, put, setSetting} from "../store.js";
 import {search, priceOf, editionsOf, CONDITIONS, useDataInfo} from "../data.js";
 import {back} from "../nav.js";
 
+// Where a copy is kept: a drop-down of every place written on your copies (the collection's and the shop's), A to Z,
+// with "Add a new place" to write one in (one written the same as a place you have, in other capitals, is that place).
+// What's being written is the copy's place already, so adding the card straight away keeps it; Cancel puts back the one before.
+const NEW_PLACE = "\u0000new";
+export const placesOf = items => [...new Set(items.map(x => String(x.place || "").trim()).filter(Boolean))]
+  .sort((a, b) => a.localeCompare(b, "en", {sensitivity: "base", numeric: true}));
+let pickerN = 0;
+export function PlacePicker({value, onChange, label, placeholder}) {
+  const store = useDb();
+  const [added, setAdded] = useState([]);   // (places written in here, on no copy yet)
+  const [writing, setWriting] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [before, setBefore] = useState("");
+  const [id] = useState(() => "place" + ++pickerN);
+  const places = placesOf(store.items.concat(added.map(place => ({place}))));
+  const known = placesOf(store.items.concat(added.concat(value || []).map(place => ({place}))));
+  const tidy = t => { const v = t.trim().replace(/\s+/g, " "); return v ? places.find(x => x.toLowerCase() === v.toLowerCase()) || v : ""; };
+  const write = t => { setDraft(t); onChange(tidy(t) || before); };
+  const done = () => { const v = tidy(draft); if (v && !places.includes(v)) setAdded(added.concat(v)); onChange(v || before); setWriting(false); };
+  const cancel = () => { onChange(before); setWriting(false); };
+  return html`<div class="field"><span id=${id}>${label}</span>
+    ${writing ? html`<div class="place-new">
+        <input class="input" aria-labelledby=${id} aria-label="New place" placeholder=${placeholder} value=${draft} autofocus onInput=${e => write(e.target.value)}
+          onKeyDown=${e => { if (e.key === "Enter") { e.preventDefault(); done(); } else if (e.key === "Escape") { e.stopPropagation(); cancel(); } }}/>
+        <button class="btn" type="button" onClick=${done}>Done</button>
+        <button class="btn btn-quiet" type="button" onClick=${cancel}>Cancel</button></div>`
+      : html`<select class="input" aria-labelledby=${id} value=${value || ""} data-place
+          onChange=${e => { if (e.target.value === NEW_PLACE) { setBefore(value || ""); setDraft(""); setWriting(true); } else onChange(e.target.value); }}>
+          <option value="">No place</option>
+          ${known.map(x => html`<option value=${x}>${x}</option>`)}
+          <option value=${NEW_PLACE}>+ Add a new place…</option></select>`}</div>`;
+}
+
 export function AddScreen({q}) {
   const [text, setText] = useState(q.get("q") || "");
   const [res, setRes] = useState({sets: [], items: []});
@@ -48,7 +81,6 @@ export function AddSheet({p, forShop, onClose}) {
   const [qty, setQty] = useState(1);
   const [paid, setPaid] = useState("");
   const [place, setPlace] = useState(forShop ? (last.shopPlace || "") : (last.place || ""));
-  const places = [...new Set(store.items.map(x => x.place).filter(Boolean))].sort();
   const pr = priceOf(p, ed);
   const ref = useRef(null);
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
@@ -77,9 +109,8 @@ export function AddSheet({p, forShop, onClose}) {
         <div class="field"><span>How many</span><div class="stepper"><button type="button" aria-label="One fewer" onClick=${() => setQty(Math.max(1, qty - 1))}>−</button><output aria-live="polite">${qty}</output><button type="button" aria-label="One more" onClick=${() => setQty(qty + 1)}>+</button></div></div>
         <label class="field"><span>Paid each (optional)</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
       </div>
-      <label class="field"><span>${forShop ? "Where it's kept (optional)" : "Where it's kept, like a binder (optional)"}</span>
-        <input class="input" list="places" value=${place} onInput=${e => setPlace(e.target.value)} placeholder=${forShop ? "Shop box" : "CORI binder"}/>
-        <datalist id="places">${places.map(x => html`<option value=${x}/>`)}</datalist></label>
+      <${PlacePicker} value=${place} onChange=${setPlace} label=${forShop ? "Where it's kept (optional)" : "Where it's kept, like a binder (optional)"}
+        placeholder=${forShop ? "Like Shop box" : "Like CORI binder"}/>
       <button class="btn btn-ink btn-block" type="button" onClick=${add}>${forShop ? "Add to shop stock" : "Add to collection"}${qty > 1 ? " (" + qty + ")" : ""}</button>
     </div>`;
 }

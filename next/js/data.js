@@ -3,7 +3,7 @@
 // a field center card) or none, goesWith (the set a printing filed elsewhere belongs with) and goesWithDate (when that came out), noPhoto (TCGplayer has no
 // photo of it: then alt, other products whose photo can stand in, or pkey, the site's copy of the card's picture),
 // prices: {edition: {m, low, d1, d7, d30}}}
-import {useState, useEffect} from "./ui.js";
+import {useState, useEffect, cleanName} from "./ui.js";
 import {gradedPrice} from "./pricecharting.js";
 
 const worker = new Worker(new URL("./worker.js", import.meta.url), {type: "module"});
@@ -101,4 +101,23 @@ export function copyValue(item, p) {
   if (item.grade) { const g = gradedPrice(p, item.ed, item.grade); if (g != null) return g; }
   const pr = priceOf(p, item.ed);
   return pr ? pr.m * (item.grade ? 1 : condFactor(item.cond)) : null;
+}
+
+// The set a printing belongs to (a promo or field center filed elsewhere: the set it goes with), and when that came out
+export const setOf = p => p.goesWith || p.setName || "";
+export const setDateOf = p => (p.goesWith ? p.goesWithDate : p.setDate) || "";
+// in a set: cards by number (ones with no number after them, by name), sealed products by name
+export const inSet = (a, b) => (a.number ? 0 : 1) - (b.number ? 0 : 1) || String(a.number || "").localeCompare(String(b.number || ""), "en", {numeric: true}) ||
+  cleanName(a.name).localeCompare(cleanName(b.name));
+// [{p, ...}] grouped by set, the newest set first: [{name, date, items}]
+export function bySet(list) {
+  const groups = new Map();
+  for (const x of list) {
+    const k = setOf(x.p);
+    if (!groups.has(k)) groups.set(k, {name: k, date: "", items: []});
+    const g = groups.get(k);
+    if (setDateOf(x.p) > g.date) g.date = setDateOf(x.p);
+    g.items.push(x);
+  }
+  return [...groups.values()].map(g => (g.items.sort((a, b) => inSet(a.p, b.p)), g)).sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
 }

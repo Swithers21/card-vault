@@ -1,11 +1,51 @@
-// Cards: your collection. What it's worth now and this week, your best card in its slab, then every card.
+// Cards: your collection. What it's worth now and this week, your best card in its slab, then every card: in order of
+// value, set, name, when you added it, how many you have, or where it's kept (by set and by place: a heading for each).
+// Tap the order you're in again to turn it round.
 import {html, useState, useMemo, useEffect, Icon, Sleeve, Spark, CardGrid, money, moneyBig, signed, plural, cleanName, shortRarity, today} from "../ui.js";
-import {useDb, noteWorth} from "../store.js";
-import {useProducts, priceOf, copyValue, condFactor, useDataInfo} from "../data.js";
+import {useDb, noteWorth, setSetting} from "../store.js";
+import {useProducts, priceOf, copyValue, condFactor, useDataInfo, bySet, setOf, setDateOf, inSet} from "../data.js";
 import {go} from "../nav.js";
 import {useSync, signIn} from "../sync.js";
 
-const SORTS = [["value", "Value"], ["new", "Newest"], ["name", "Name"], ["set", "Set"]];
+// [key, chip, the order in words, turned round]
+export const SORTS = [
+  ["value", "Value", "Highest value first", "Lowest value first"],
+  ["set", "Set", "Newest set first", "Oldest set first"],
+  ["name", "Name", "A to Z", "Z to A"],
+  ["new", "Newest added", "Newest added first", "Oldest added first"],
+  ["qty", "Quantity", "Most copies first", "Fewest copies first"],
+  ["place", "Location", "Places A to Z", "Places Z to A"]
+];
+const NO_PLACE = "No place set";
+const byName = (a, b) => cleanName(a.p?.name).localeCompare(cleanName(b.p?.name));
+const byValue = (a, b) => (b.value ?? -1) - (a.value ?? -1);
+// (in a place: newest set first, then each set's order)
+const bySetOrder = (a, b) => setDateOf(b.p).localeCompare(setDateOf(a.p)) || setOf(a.p).localeCompare(setOf(b.p)) || inSet(a.p, b.p);
+// your cards in an order: flat ({items}), or under headings ({groups: [{name, items}]}); rev turns it round
+export function arrange(list, sort, rev) {
+  const flip = f => rev ? (a, b) => f(b, a) : f;
+  if (sort === "set" || sort === "place") {
+    const ready = list.filter(o => o.p), waiting = list.filter(o => !o.p);
+    let groups;
+    if (sort === "set") groups = bySet(ready);
+    else {
+      const m = new Map();
+      for (const o of ready) { const k = (o.item.place || "").trim(); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
+      groups = [...m].map(([k, items]) => ({name: k || NO_PLACE, none: !k, items: items.sort(bySetOrder)}))
+        .sort((a, b) => (a.none ? 1 : 0) - (b.none ? 1 : 0) || a.name.localeCompare(b.name, "en", {sensitivity: "base", numeric: true}));
+    }
+    if (rev) groups = sort === "place" ? groups.filter(g => !g.none).reverse().concat(groups.filter(g => g.none)) : groups.reverse();
+    if (waiting.length) groups = groups.concat({name: "", items: waiting});
+    return {groups};
+  }
+  const by = {
+    value: (a, b) => byValue(a, b) || byName(a, b),
+    new: (a, b) => String(b.item.added).localeCompare(String(a.item.added)),
+    name: (a, b) => byName(a, b) || byValue(a, b),
+    qty: (a, b) => b.item.qty - a.item.qty || byValue(a, b)
+  }[sort] || byValue;
+  return {items: list.slice().sort(flip(by))};
+}
 
 // your copies, with their printing and value: [{item, p, value (each), total}]
 export function useOwned(filter) {
@@ -23,7 +63,9 @@ export function CardsScreen() {
   const db = useDb();
   useDataInfo();
   const owned = useOwned();
-  const [sort, setSort] = useState(() => db.settings.cardsSort || "value");
+  const sort = SORTS.some(s => s[0] === db.settings.cardsSort) ? db.settings.cardsSort : "value", rev = !!db.settings.cardsRev;
+  // (another order: from its usual end; the same one again: turned round)
+  const pick = k => { if (k === sort) setSetting("cardsRev", !rev); else { setSetting("cardsSort", k); setSetting("cardsRev", false); } };
   const [find, setFind] = useState(null);
   const worth = useMemo(() => {
     let now = 0, week = 0, weekKnown = 0, copies = 0, best = null;
@@ -46,14 +88,9 @@ export function CardsScreen() {
       const q = find.toLowerCase();
       list = list.filter(o => o.p && (o.p.name.toLowerCase().includes(q) || o.p.number.toLowerCase().includes(q) || (o.item.place || "").toLowerCase().includes(q)));
     }
-    const by = {
-      value: (a, b) => (b.value ?? -1) - (a.value ?? -1),
-      new: (a, b) => String(b.item.added).localeCompare(String(a.item.added)),
-      name: (a, b) => cleanName(a.p?.name).localeCompare(cleanName(b.p?.name)),
-      set: (a, b) => (a.p?.set ?? 1e9) - (b.p?.set ?? 1e9) || String(a.p?.number).localeCompare(String(b.p?.number), undefined, {numeric: true})
-    }[sort];
-    return list.slice().sort(by);
-  }, [owned, sort, find]);
+    return arrange(list, sort, rev);
+  }, [owned, sort, rev, find]);
+  const words = SORTS.find(s => s[0] === sort);
 
   const sync = useSync();
   const head = html`<header class="top"><h1>Collection</h1>
@@ -76,10 +113,15 @@ export function CardsScreen() {
         <div class="hint">${best.p.number} · ${shortRarity(best.p.rarity)}</div><div class="trophy-value">${money(best.value)}</div></div></a>` : null}
     ${find != null ? html`<div class="search" style="margin:0 0 14px"><${Icon} name="search"/><input class="input" type="search" placeholder="Name, card number or place" value=${find}
       onInput=${e => setFind(e.target.value)} autofocus aria-label="Find in your cards"/></div>` : null}
-    <div class="seg" role="group" aria-label="Sort" style="margin:0 0 16px">
-      ${SORTS.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${sort === k} onClick=${() => setSort(k)}>${l}</button>`)}
+    <div class="seg" role="group" aria-label="Order" style="margin:0 0 6px">
+      ${SORTS.map(([k, l]) => html`<button type="button" class="chip sort-chip" aria-pressed=${sort === k} onClick=${() => pick(k)}
+        title=${sort === k ? "Tap again to turn the order round" : null}>${l}${sort === k ? html`<${Icon} name=${rev ? "up" : "down"}/>` : null}</button>`)}
     </div>
-    ${shown.length ? html`<${CardGrid} items=${shown} keyOf=${o => o.item.id} renderItem=${o => html`<${Tile} o=${o}/>`}/>`
+    <p class="hint" aria-live="polite" style="margin:0 0 16px">${rev ? words[3] : words[2]}</p>
+    ${shown.items ? (shown.items.length ? html`<${CardGrid} items=${shown.items} keyOf=${o => o.item.id} renderItem=${o => html`<${Tile} o=${o}/>`}/>` : html`<p class="hint">No cards match “${find}”.</p>`)
+      : shown.groups.length ? shown.groups.map(g => html`<section class="card-group" key=${g.name || "…"}>
+          ${g.name ? html`<div class="group-h"><h2>${g.name}</h2><span class="hint">${plural(g.items.reduce((t, o) => t + o.item.qty, 0), "card")} · ${moneyBig(g.items.reduce((t, o) => t + o.total, 0))}</span></div>` : null}
+          <${CardGrid} items=${g.items} keyOf=${o => o.item.id} renderItem=${o => html`<${Tile} o=${o}/>`}/></section>`)
       : html`<p class="hint">No cards match “${find}”.</p>`}`;
 }
 
