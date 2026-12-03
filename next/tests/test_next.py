@@ -210,7 +210,7 @@ class App(unittest.TestCase):
         page.evaluate("location.hash = '#/sets'")
         page.wait_for_function("document.querySelector('.rows') && document.querySelector('.rows').innerText.includes('1 of 5')")
         page.evaluate("location.hash = '#/hunt'")
-        page.wait_for_function("document.getElementById('main').innerText.includes('Chaos Origins: 4 cards')")
+        page.wait_for_function("[...document.querySelectorAll('.hunt-group summary')].some(s => s.innerText.includes('Chaos Origins') && s.innerText.includes('4 cards'))")
 
     def test_deal_check_and_bought_it(self):
         page = self.open(hash_="#/hunt")
