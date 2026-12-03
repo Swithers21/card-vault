@@ -39,6 +39,8 @@ jobs:
           ls -la tcgplayer-data.js
       - name: Build the new app's data
         run: python next/tools/build_data.py tcgplayer-data.js sample/data && ls -la sample/data
+      - name: Which picture sizes TCGplayer has (a one-off check)
+        run: python next/tools/photo_probe.py sample/data/catalog.json sample/probe.json
       - name: A few sets' pictures
         run: python next/tools/sample_for_dev.py sample/data sample/img && du -sh sample/img
       - name: Put it on the next-sample branch
