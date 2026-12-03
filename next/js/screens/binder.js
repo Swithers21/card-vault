@@ -1,8 +1,8 @@
 // A master set's binder the way it is in real life: pages of 4, 9, 12 or 16 pockets, the pockets in your own order,
-// and pack art or an empty pocket wherever you keep one. Kept on the checklist (and synced with it):
+// and pack art or an empty spot wherever you keep one. Kept on the checklist (and synced with it):
 //   per     pockets on a page (9 unless chosen)
 //   layout  the pockets in order: a card's product id, "copy:<product id>:<k>" an extra copy of it (decoration: a
-//           second field center, say), "pack:<product id>:<k>" a pack's art, "gap:<k>" an empty pocket
+//           second field center, say), "pack:<product id>:<k>" a pack's art, "gap:<k>" an empty spot
 //   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
 import {html, useState, useEffect, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl} from "../ui.js";
 import {put} from "../store.js";
@@ -99,10 +99,10 @@ export function filled(slots, owned) {
   return out;
 }
 
-// what a pocket holds, in words: "Red-Eyes Black Dragon Exceed (EN036 Ultra)", "the pack art", "the empty pocket"
+// what a pocket holds, in words: "Red-Eyes Black Dragon Exceed (EN036 Ultra)", "the pack art", "the empty spot"
 export function pocketName(slot) {
   if (!slot) return "";
-  if (slot.gap) return "the empty pocket";
+  if (slot.gap) return "the empty spot";
   if (slot.pack) return "the pack art";
   if (slot.copy) return "an extra copy of " + pocketName({card: slot.card});
   const p = slot.card, code = p.tag === "center" ? "" : (p.number || "").replace(/^.*-/, "");
@@ -175,9 +175,9 @@ export function BinderSheet({list, onClose, onArrange}) {
       <div class="field"><span>Pockets on a page</span>
         <div class="seg" role="group" aria-label="Pockets on a page">${PAGE_SIZES.map(n => html`<button type="button" class="chip" aria-pressed=${per === n} onClick=${() => setPer(n)}>${n}</button>`)}</div></div>
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
-      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty pocket anywhere.</p>
+      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket.</p>
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
-        <p class="hint">Every card in number order again, without the pack art and empty pockets.</p>` : null}
+        <p class="hint">Every card in number order again, without the pack art and empty spots.</p>` : null}
     </div>`;
 }
 
@@ -222,7 +222,10 @@ export function PackPicker({list, onPick, onClose}) {
 }
 
 // ---------- arranging: tap a pocket, then tap the pocket it goes in ----------
-export function ArrangeBar({picked, onAddPack, onAddGap, onAddCopy, onAdjust, onRemove, onLeave, onUndo, onDone}) {
+export function ArrangeBar({picked, placing, onAddPack, onAddGap, onAddCopy, onAdjust, onRemove, onLeave, onCancel, onUndo, onDone}) {
+  if (placing) return html`<div class="arrange-bar" role="status">
+    <span>Tap the pocket where the ${placing.what} goes.</span>
+    <span class="arrange-actions"><button type="button" onClick=${onCancel}>Cancel</button></span></div>`;
   if (picked) return html`<div class="arrange-bar" role="status">
     <span>Moving ${pocketName(picked)}. Tap the pocket it goes in.</span>
     <span class="arrange-actions">${picked.pack ? html`<button type="button" onClick=${onAdjust}>Adjust</button>` : null}
@@ -230,7 +233,93 @@ export function ArrangeBar({picked, onAddPack, onAddGap, onAddCopy, onAdjust, on
       ${picked.pack || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
       <button type="button" onClick=${onLeave}>Leave it here</button></span></div>`;
   return html`<div class="arrange-bar" role="status">
-    <span>Tap a pocket to move it.</span>
-    <span class="arrange-actions"><button type="button" onClick=${onAddPack}>Pack art</button><button type="button" onClick=${onAddGap}>Empty pocket</button>
+    <span>Hold a card and drag it, or tap it then tap where it goes.</span>
+    <span class="arrange-actions"><button type="button" onClick=${onAddPack}>Pack art</button><button type="button" onClick=${onAddGap}>Empty spot</button>
       ${onUndo ? html`<button type="button" onClick=${onUndo}>Undo</button>` : null}<button type="button" class="arrange-done" onClick=${onDone}>Done</button></span></div>`;
+}
+
+// ---------- dragging a pocket where it goes: hold it a moment on a phone (a quick swipe still scrolls the binder), or
+// just drag with a mouse. Done straight on the page, so nothing redraws until it's dropped. ----------
+const HOLD = 300, SLOP = 8, EDGE = 90;
+let dragging = false;
+// (while arranging: a drag doesn't scroll the page, a swipe does)
+export function holdScroll() {
+  const stop = e => { if (dragging) e.preventDefault(); };
+  document.addEventListener("touchmove", stop, {passive: false});
+  return () => document.removeEventListener("touchmove", stop);
+}
+export function dragPocket(e, onDrop) {
+  if (e.button > 0 || e.isPrimary === false || dragging) return;
+  const el = e.currentTarget, from = el.dataset.key, mouse = e.pointerType === "mouse", id = e.pointerId;
+  const x0 = e.clientX, y0 = e.clientY;
+  let x = x0, y = y0, live = false, ghost = null, over = null, frame = 0, w = 0, h = 0;
+  const timer = mouse ? 0 : setTimeout(begin, HOLD);
+  function begin() {
+    const sleeve = el.querySelector(".sleeve");
+    if (!sleeve) return finish();
+    live = dragging = true;
+    const r = sleeve.getBoundingClientRect();
+    w = r.width; h = r.height;
+    ghost = sleeve.cloneNode(true);
+    ghost.classList.add("drag-ghost");
+    ghost.style.width = w + "px";
+    ghost.style.height = h + "px";
+    document.body.appendChild(ghost);
+    el.classList.add("dragging");
+    follow();
+    frame = requestAnimationFrame(edges);
+  }
+  function follow() {
+    ghost.style.transform = "translate(" + Math.round(x - w / 2) + "px," + Math.round(y - h * 0.6) + "px) rotate(-3deg)";
+    const hit = document.elementFromPoint(x, y);
+    const p = hit && hit.closest ? hit.closest(".binder .pocket[data-key]") : null;
+    const next = p && p !== el ? p : null;
+    if (next !== over) {
+      if (over) over.classList.remove("drop-here");
+      over = next;
+      if (over) over.classList.add("drop-here");
+    }
+  }
+  // (held near the top or bottom of the screen, the binder scrolls along)
+  function edges() {
+    const head = document.querySelector("header.top"), bar = document.querySelector(".arrange-bar");
+    const top = head ? head.getBoundingClientRect().bottom : 0, bottom = bar ? bar.getBoundingClientRect().top : innerHeight;
+    const v = y < top + EDGE ? -Math.min(22, (top + EDGE - y) / 3) : y > bottom - EDGE ? Math.min(22, (y - bottom + EDGE) / 3) : 0;
+    if (v) { scrollBy(0, v); follow(); }
+    frame = requestAnimationFrame(edges);
+  }
+  function move(ev) {
+    if (ev.pointerId !== id) return;
+    x = ev.clientX; y = ev.clientY;
+    if (!live) {
+      if (Math.abs(x - x0) + Math.abs(y - y0) > SLOP) { if (mouse) begin(); else finish(); }
+      return;
+    }
+    follow();
+  }
+  function up(ev) {
+    if (ev.pointerId !== id) return;
+    const was = live, to = live && over ? over.dataset.key : null;
+    finish();
+    if (!was) return;
+    // (the tap that ends a drag isn't also a tap on the pocket)
+    const eat = c => { c.stopPropagation(); c.preventDefault(); };
+    addEventListener("click", eat, true);
+    setTimeout(() => removeEventListener("click", eat, true), 0);
+    if (to != null && to !== from) onDrop(from, to);
+  }
+  function finish() {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    removeEventListener("pointercancel", finish);
+    if (ghost) ghost.remove();
+    el.classList.remove("dragging");
+    if (over) over.classList.remove("drop-here");
+    live = dragging = false;
+  }
+  addEventListener("pointermove", move, {passive: false});
+  addEventListener("pointerup", up);
+  addEventListener("pointercancel", finish);
 }
