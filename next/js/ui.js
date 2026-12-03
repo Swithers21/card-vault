@@ -49,13 +49,17 @@ export const labelOf = p => !p ? "" : p.tag === "center" ? "Field center" : p.ta
 let IMG = null;
 try { IMG = localStorage.getItem("cvn.img"); } catch (e) { /* (storage off) */ }
 const tcgImg = (id, s) => IMG ? IMG.replace("{id}", id).replace("{size}", s) : "https://tcgplayer-cdn.tcgplayer.com/product/" + id + "_" + s + ".jpg";
-// the pictures to try for a printing, in order: [[address, similar?]]. Its own TCGplayer photo (the big one first, if
-// asked for); for one TCGplayer has no photo of, another product's (data.js: p.alt) then the copy of the card's picture
-// kept with the site (p.pkey: YGOPRODeck's, for cards no printing of which has a photo yet), "similar" photos. If none
-// loads, a drawn stand-in.
+// the pictures to try for a printing, in order: [[address, similar?, yours?]]. Your own photo of it, if you added one
+// (photos.js); its own TCGplayer photo (the big one first, if asked for); for one TCGplayer has no photo of, another
+// product's (data.js: p.alt) then the copy of the card's picture kept with the site (p.pkey: YGOPRODeck's, for cards no
+// printing of which has a photo yet), "similar" photos. If none loads, a drawn stand-in.
+let ownPhoto = () => null;
+export const setOwnPhotos = f => { ownPhoto = f; };
 export function photosOf(p, size) {
   if (!p) return [];
   const out = [], add = (id, similar) => { if (size === "big") out.push([tcgImg(id, "in_1000x1000"), similar]); out.push([tcgImg(id, "200w"), similar]); };
+  const mine = ownPhoto(p.id);
+  if (mine) out.push([mine, false, true]);
   if (!p.noPhoto) add(p.id, false);
   for (const id of p.alt || []) add(id, true);
   if (p.pkey) out.push(["../card-images/" + p.pkey + ".jpg", true]);
@@ -68,14 +72,16 @@ export const tcgplayerUrl = p => "https://www.tcgplayer.com/product/" + p.id;
 export function Sleeve({p, size, qty, eager}) {
   // (a big picture TCGplayer doesn't have: its small one; no picture at all: the card's name and code)
   // (which picture it's on, kept with the printing it's for: showing another card starts again from its own photo)
+  // (and with its first picture: a photo of your own added or taken away starts again too)
   const [at, setAt] = useState({id: null, n: 0});
   const foil = p ? foilOf(p.rarity) : "";
-  const list = photosOf(p, size), n = p && at.id === p.id ? at.n : 0, cur = list[n], src = cur ? cur[0] : null;
-  const setTries = () => setAt({id: p.id, n: n + 1});
+  const list = photosOf(p, size), first = list.length ? list[0][0] : "", n = p && at.id === p.id && at.first === first ? at.n : 0, cur = list[n], src = cur ? cur[0] : null;
+  const setTries = () => setAt({id: p.id, first, n: n + 1});
   const sealed = p && p.kind === "sealed";
   return html`<div class=${"sleeve" + (sealed ? " sealed" : foil ? " foil foil-" + foil : "")}>
     ${src ? html`<img key=${src} src=${src} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" width="200" height="291" onError=${setTries}/>` : null}
     ${src && cur[1] && size === "big" ? html`<span class="similar-tag">Similar photo</span>` : null}
+    ${src && cur[2] && size === "big" ? html`<span class="similar-tag">Your photo</span>` : null}
     ${p && !src ? html`<span class="stand-in">${cleanName(p.name)}<br/>${p.number}</span>` : null}
     ${qty > 1 ? html`<span class="qty-badge">×${qty}</span>` : null}
   </div>`;
@@ -97,7 +103,8 @@ const ICONS = {
   trash: "M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13",
   binder: "M6 3.5h12v17H6zM6 8h12M6 12.5h12M6 17h12M10 3.5v17M14 3.5v17",
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
-  chart: "M4 20h16M6.5 16.5l4-5 3.5 3 4.5-7M15 7.5h3.5V11"
+  chart: "M4 20h16M6.5 16.5l4-5 3.5 3 4.5-7M15 7.5h3.5V11",
+  camera: "M4 8.5a1.5 1.5 0 0 1 1.5-1.5h2.3l1.5-2.5h5.4l1.5 2.5h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"
 };
 export const Icon = ({name, label}) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
   aria-hidden=${label ? null : "true"} role=${label ? "img" : null} aria-label=${label || null}><path d=${ICONS[name]}/></svg>`;

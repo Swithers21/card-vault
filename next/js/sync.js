@@ -1,16 +1,19 @@
 // Sync between your devices (the Duo and the PC), through one file in your Google Drive, "Card Vault sync.json".
 // Card Vault can only see files it made itself there (Google's "drive.file" access). Each record (a copy of a card,
 // a master set, a want, a sale) keeps the newest of the two devices' versions, and a removal on one device removes it
-// on the other. Your own device always keeps its records, so a sync never loses anything.
+// on the other. Your own device always keeps its records, so a sync never loses anything. Your own photos of cards
+// (photos.js) go across too, each as a small picture in a "Card Vault photos" folder there.
 // Signing in uses the website's sign-in page (../oauth.html), shared with the first Card Vault: one sign-in serves both.
 import {useState, useEffect} from "./ui.js";
 import {everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, onEdit} from "./store.js";
+import {toSend, sent, toFetch, fetched, toTrash, trashDone} from "./photos.js";
 
 const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (from ../config.js; not a secret)
 const TOKEN_KEY = "cardvault.v2.gdriveToken", STATE_KEY = "cardvault.v2.gdriveState", PENDING_KEY = "cardvault.v2.gdrivePending";
 const RETURN_KEY = "cardvault.v2.gdriveReturn";   // (where the sign-in page goes back to: here, not the first Card Vault)
 const LINK_KEY = "cvn.sync";                     // {on, fileId, last}
 const FILE = "Card Vault sync.json";
+const FOLDER = "Card Vault photos", FOLDER_KEY = "cvn.photoFolder", FOLDER_TYPE = "application/vnd.google-apps.folder";
 const API = "https://www.googleapis.com/drive/v3/", UPLOAD = "https://www.googleapis.com/upload/drive/v3/";
 const GONE_KEEP = 120 * 864e5;
 
@@ -101,6 +104,59 @@ async function upload(t, id, data) {
   return (await r.json()).id;
 }
 
+// ---------- your photos: each a picture of its own in the "Card Vault photos" folder ----------
+async function photoFolder(t) {
+  const known = read(FOLDER_KEY, null);
+  if (known) {
+    const r = await drive(API + "files/" + known + "?fields=id,trashed", {}, t);
+    if (r.ok && !(await r.json()).trashed) return known;
+  }
+  const q = encodeURIComponent("name = '" + FOLDER + "' and mimeType = '" + FOLDER_TYPE + "' and trashed = false");
+  const r = await drive(API + "files?q=" + q + "&fields=files(id)&spaces=drive", {}, t);
+  if (!r.ok) throw new Error("Drive said " + r.status);
+  const found = (await r.json()).files || [];
+  let id = found.length ? found[0].id : null;
+  if (!id) {
+    const meta = {name: FOLDER, mimeType: FOLDER_TYPE, description: "Your own photos of cards, for Card Vault on your other devices."};
+    const c = await drive(API + "files?fields=id", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(meta)}, t);
+    if (!c.ok) throw new Error("Drive said " + c.status);
+    id = (await c.json()).id;
+  }
+  keep(FOLDER_KEY, id);
+  return id;
+}
+// photos taken here: sent (before the records go, so they go with where their pictures are)
+async function sendPhotos(t) {
+  const list = toSend();
+  if (!list.length) return;
+  const folder = await photoFolder(t);
+  for (const {rec, blob} of list) {
+    const boundary = "cvn" + Math.random().toString(36).slice(2);
+    const meta = {name: "Card Vault photo " + (rec.number || rec.pid) + ".jpg", mimeType: "image/jpeg", parents: [folder], description: "Your photo of a card, for Card Vault."};
+    const body = new Blob(["--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n--" + boundary +
+      "\r\nContent-Type: image/jpeg\r\n\r\n", blob, "\r\n--" + boundary + "--"]);
+    const r = await drive(UPLOAD + "files?uploadType=multipart&fields=id", {method: "POST", headers: {"Content-Type": "multipart/related; boundary=" + boundary}, body}, t);
+    if (!r.ok) throw new Error("Drive said " + r.status);
+    sent(rec, (await r.json()).id);
+  }
+}
+// photos taken on the other device: their pictures fetched (one that isn't there any more: not asked for again this visit)
+const missing = new Set();
+async function fetchPhotos(t) {
+  for (const rec of toFetch()) {
+    if (missing.has(rec.file)) continue;
+    const r = await drive(API + "files/" + rec.file + "?alt=media", {}, t);
+    if (r.ok) fetched(rec, await r.blob()); else if (r.status === 404) missing.add(rec.file);
+  }
+}
+// copies of photos you changed or removed: into the Drive's bin (where they can still be got back for a while)
+async function trashPhotos(t) {
+  for (const f of toTrash()) {
+    const r = await drive(API + "files/" + f, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({trashed: true})}, t);
+    if (r.ok || r.status === 404) trashDone(f);
+  }
+}
+
 // ---------- merging: each record, the newer of the two ----------
 export function merge(mine, theirs) {
   const at = new Map();
@@ -127,6 +183,7 @@ export function syncNow() {
     if (!t) { setStatus({state: "paused"}); return; }
     setStatus({state: "syncing", error: null});
     try {
+      await sendPhotos(t);
       const id = await findFile(t);
       let remote = null;
       if (id) {
@@ -147,6 +204,8 @@ export function syncNow() {
       }
       out.settings = sharedSettings();
       const fileId = changedThere ? await upload(t, id, out) : id;
+      await fetchPhotos(t);
+      await trashPhotos(t);
       const last = new Date().toISOString();
       keep(LINK_KEY, {on: true, fileId, last});
       setStatus({state: "on", last, error: null});

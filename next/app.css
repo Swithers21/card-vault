@@ -422,3 +422,8 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 
 /* a picture of another printing, standing in for one TCGplayer has no photo of (shown big) */
 .similar-tag{position:absolute;left:8px;bottom:8px;z-index:3;padding:4px 9px;border-radius:7px;background:rgba(18,20,24,.74);color:#fff;font:600 .74rem/1.2 var(--semi)}
+.photo-now{width:min(150px,40vw);margin:4px auto 0}
+.photo-now img{display:block;width:100%;aspect-ratio:59/86;object-fit:cover;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.crop{width:min(300px,72vw,calc(52dvh * .686));margin:4px auto 0}
+.crop-canvas{display:block;width:100%;border-radius:4px;outline:2px solid var(--ink);outline-offset:3px;touch-action:none;cursor:grab;background:#16181c}
+.crop-canvas:active{cursor:grabbing}

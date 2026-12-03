@@ -11,7 +11,9 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.error
 import urllib.parse
+import urllib.request
 from datetime import date, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -125,7 +127,7 @@ class Base(unittest.TestCase):
         self.write(self.market, "OCG_MARKET", market())
         self.write(self.cards, "OCG_CARDS", cards_list())
         self.yp = FakeYugipedia()
-        real = cs.Web.fetch
+        real = self.real_fetch = cs.Web.fetch
         cs.Web.fetch = lambda web, url, pause, accept="application/json", limit=3_000_000: self.yp.fetch(web, url, pause, accept, limit)
         self.addCleanup(setattr, cs.Web, "fetch", real)
         self.quiet = []
@@ -319,6 +321,22 @@ class Job(Base):
         self.assertEqual(self.run_job(), 0)
         self.assertEqual(self.chase()[("YAC1-JP085", "Ultra Rare (Manga Monochrome)")], BIGWEB)
         self.assertIn("didn't answer", self.quiet[-1])
+        self.assertEqual(cs.read_js(self.cards, "OCG_CARDS")[1]["names"][0], "Jinzo")
+
+    def test_a_refusal_from_yugipedia_stops_the_run_at_once(self):
+        # (the real fetcher this time: Yugipedia answering 403 Forbidden is asked nothing more until the next run)
+        cs.Web.fetch = self.real_fetch
+        asked = []
+
+        def refuse(req, timeout=None):
+            asked.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+        real_open = cs.urllib.request.urlopen
+        cs.urllib.request.urlopen = refuse
+        self.addCleanup(setattr, cs.urllib.request, "urlopen", real_open)
+        self.assertEqual(self.run_job(), 0)
+        self.assertEqual(len(asked), 1)
+        self.assertIn("Yugipedia refused (HTTP 403)", self.quiet[-1])
         self.assertEqual(cs.read_js(self.cards, "OCG_CARDS")[1]["names"][0], "Jinzo")
 
     def test_unused_pictures_are_removed(self):

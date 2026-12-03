@@ -5,19 +5,24 @@
 //          or {id, kind: "custom", name, pids: [...]}
 //   wants  cards you're after: {id, pid, target (price), note}
 //   sales  what the shop sold: {id, date, pid, name, qty, price (each), fees, cost (each), channel, order, ref}
+//   photos your own photos of cards (photos.js): {id: "ph" + pid, pid, v (which picture), file (its copy in your Drive)}
+//          kept, with the pictures themselves ("pics": {id, v, blob}), in a database of their own
 // A removed record stays as {id, gone: true, mod} so another device can learn it went (sync).
 import {useState, useEffect} from "./ui.js";
 
-const DB_NAME = "cardvault-next", STORES = ["items", "lists", "wants", "sales"];
-export const db = {items: [], lists: [], wants: [], sales: [], settings: {}, worth: {}, loaded: false};
+const DB_NAME = "cardvault-next", STORES = ["items", "lists", "wants", "sales", "photos"];
+const PHOTO_DB = "cardvault-next-photos";   // (photos: a database of their own, so nothing else has to change for them)
+export const db = {items: [], lists: [], wants: [], sales: [], photos: [], settings: {}, worth: {}, loaded: false};
 // removed records ({id, gone: true, mod}), kept so the other device learns they went (sync.js); a few months, then let go
-const gone = {items: new Map(), lists: new Map(), wants: new Map(), sales: new Map()};
+const gone = Object.fromEntries(STORES.map(s => [s, new Map()]));
 const GONE_KEEP = 120 * 864e5;
 export const STORE_NAMES = STORES;
-let idb = null, version = 0;
+let idb = null, pdb = null, version = 0;
+const home = s => s === "photos" ? pdb : idb;
 const subs = new Set();
 export const subscribe = f => { subs.add(f); return () => subs.delete(f); };
 const changed = () => { version++; subs.forEach(f => f()); };
+export const nudge = changed;   // (nothing here changed, but what's shown did: a photo's picture arrived)
 export function useDb() {
   const [, force] = useState(0);
   const seen = version;   // (anything that changed between drawing and listening: drawn again)
@@ -26,39 +31,49 @@ export function useDb() {
 }
 
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-function openDb() {
+function openDb(name, stores) {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 1);
+    const r = indexedDB.open(name, 1);
     r.onupgradeneeded = () => {
-      for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, {keyPath: "id"});
-      if (!r.result.objectStoreNames.contains("meta")) r.result.createObjectStore("meta", {keyPath: "k"});
+      for (const s of stores) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, {keyPath: s === "meta" ? "k" : "id"});
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
   });
 }
+const old = () => Date.now() - GONE_KEEP;
+function takeLoaded(s, recs) {
+  db[s] = recs.filter(x => !x.gone);
+  for (const x of recs) if (x.gone && x.mod > old()) gone[s].set(x.id, x);
+}
 export async function load() {
+  const main = STORES.filter(s => s !== "photos");
   try {
-    idb = await openDb();
-    const tx = idb.transaction([...STORES, "meta"]);
-    const [lists, meta] = await Promise.all([Promise.all(STORES.map(s => req(tx.objectStore(s).getAll()))), req(tx.objectStore("meta").getAll())]);
-    const old = Date.now() - GONE_KEEP;
-    STORES.forEach((s, i) => {
-      db[s] = lists[i].filter(x => !x.gone);
-      for (const x of lists[i]) if (x.gone && x.mod > old) gone[s].set(x.id, x);
-    });
+    idb = await openDb(DB_NAME, [...main, "meta"]);
+    const tx = idb.transaction([...main, "meta"]);
+    const [lists, meta] = await Promise.all([Promise.all(main.map(s => req(tx.objectStore(s).getAll()))), req(tx.objectStore("meta").getAll())]);
+    main.forEach((s, i) => takeLoaded(s, lists[i]));
     for (const m of meta) if (m.k === "settings") db.settings = m.v || {}; else if (m.k === "worth") db.worth = m.v || {};
   } catch (e) {
     // (private browsing on some phones: works for this visit only)
     console.warn("Card Vault: saving is off on this device", e);
   }
+  try {
+    pdb = await openDb(PHOTO_DB, ["photos", "pics"]);
+    takeLoaded("photos", await req(pdb.transaction("photos").objectStore("photos").getAll()));
+  } catch (e) { console.warn("Card Vault: your photos aren't kept on this device", e); }
   db.loaded = true;
   changed();
 }
+// the pictures of your own photos, on this device: {id, v, blob}
+export async function picsAll() { try { return pdb ? await req(pdb.transaction("pics").objectStore("pics").getAll()) : []; } catch (e) { return []; } }
+export function picKeep(pic) { if (pdb) try { pdb.transaction("pics", "readwrite").objectStore("pics").put(pic); } catch (e) { console.warn("Card Vault: couldn't keep a photo", e); } }
+export function picDrop(id) { if (pdb) try { pdb.transaction("pics", "readwrite").objectStore("pics").delete(id); } catch (e) { /* (gone already) */ } }
 function write(store, recs) {
-  if (!idb) return;
+  const d = home(store);
+  if (!d) return;
   try {
-    const tx = idb.transaction(store, "readwrite"), os = tx.objectStore(store);
+    const tx = d.transaction(store, "readwrite"), os = tx.objectStore(store);
     for (const r of recs) os.put(r);
   } catch (e) { console.warn("Card Vault: couldn't save", e); }
 }
