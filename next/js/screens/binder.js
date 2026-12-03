@@ -5,6 +5,7 @@
 //           second field center, say), "pack:<product id>:<k>" a pack's art, "gap:<k>" an empty spot
 //   fit     how each pack art is cut to fill its pocket, if moved from the usual cut: {"pack:...": {z, x, y}}
 //   view    "flip": shown like a binder, two pages at a time (otherwise the pages go down the screen)
+//   look    its colours when flipping: {binder, page, sleeve} (the cards you have shown in sleeves of that colour)
 import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, toast, uid, imgUrl} from "../ui.js";
 import {put} from "../store.js";
 import {sets as allSets, setMarket, search} from "../data.js";
@@ -164,6 +165,10 @@ export function BinderSheet({list, onClose, onArrange}) {
   const per = perOf(list);
   const setPer = n => put("lists", Object.assign({}, list, {per: n}));
   const setView = v => put("lists", Object.assign({}, list, {view: v}));
+  const look = lookOf(list), setLook = (k, v) => put("lists", Object.assign({}, list, {look: Object.assign({}, list.look || {}, {[k]: v})}));
+  const swatches = (k, label, choices, chosen) => html`<div class="field"><span>${label}: ${chosen ? chosen[1] : "As the app"}</span>
+    <div class="swatches" role="group" aria-label=${label}>${choices.map(([id, name, c]) => html`<button type="button" class=${"swatch" + (c ? "" : " swatch-none")} key=${id}
+      style=${c ? "--c:" + c : ""} aria-pressed=${!!chosen && chosen[0] === id} aria-label=${name} title=${name} onClick=${() => setLook(k, id)}></button>`)}</div></div>`;
   const reset = () => {
     const o = Object.assign({}, list);
     delete o.layout;
@@ -180,6 +185,7 @@ export function BinderSheet({list, onClose, onArrange}) {
         <div class="seg" role="group" aria-label="Show the pages">
           <button type="button" class="chip" aria-pressed=${list.view !== "flip"} onClick=${() => setView("scroll")}>Down the screen</button>
           <button type="button" class="chip" aria-pressed=${list.view === "flip"} onClick=${() => setView("flip")}>Flip like a binder</button></div></div>
+      ${list.view === "flip" ? html`${swatches("binder", "Binder", BINDER_COLOURS, look.binder)}${swatches("page", "Pages", PAGE_COLOURS, look.page)}${swatches("sleeve", "Sleeves", SLEEVE_COLOURS, look.sleeve)}` : null}
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
       <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket.</p>
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
@@ -330,6 +336,20 @@ export function dragPocket(e, onDrop) {
   addEventListener("pointercancel", finish);
 }
 
+// ---------- colours when flipping like a binder: the binder, its pages, the sleeves the cards you have are in ----------
+export const BINDER_COLOURS = [["black", "Black", "#17191E"], ["navy", "Navy", "#1D2944"], ["blue", "Blue", "#1F4E8C"], ["red", "Red", "#7C1E26"],
+  ["green", "Green", "#1E5B3A"], ["purple", "Purple", "#4A2A6A"], ["pink", "Pink", "#C25B83"], ["grey", "Grey", "#5A606B"], ["white", "White", "#E8EAEE"]];
+export const PAGE_COLOURS = [["white", "White", "#FAFAFB"], ["black", "Black", "#141518"]];
+export const SLEEVE_COLOURS = [["none", "No sleeves", null], ["clear", "Clear", "#F2F4F7"], ["black", "Black", "#111317"], ["white", "White", "#F3F3F1"],
+  ["red", "Red", "#B3202A"], ["blue", "Blue", "#1F5FBF"], ["green", "Green", "#1E7B45"], ["purple", "Purple", "#5B2D91"], ["pink", "Pink", "#E36CA3"],
+  ["yellow", "Yellow", "#E9C21C"], ["orange", "Orange", "#E57A1E"], ["silver", "Silver", "#BFC4CC"], ["gold", "Gold", "#C8A23A"]];
+// a checklist's colours: {binder, page, sleeve}, each [id, name, colour] (pages: as the app's own colours unless chosen)
+export function lookOf(list) {
+  const l = (list && list.look) || {}, find = (all, id) => all.find(x => x[0] === id);
+  return {binder: find(BINDER_COLOURS, l.binder) || BINDER_COLOURS[0], page: find(PAGE_COLOURS, l.page) || null,
+    sleeve: find(SLEEVE_COLOURS, l.sleeve) || SLEEVE_COLOURS[0]};
+}
+
 // ---------- flipping through like a real binder: the inside cover and page 1, then two pages at a time, to the back
 // cover. Arrows, a swipe, or the arrow keys turn the page. ----------
 const FLIP_MS = 520;
@@ -350,7 +370,7 @@ const eatNextClick = () => {
   addEventListener("click", eat, true);
   setTimeout(() => removeEventListener("click", eat, true), 0);
 };
-export function FlipBinder({pages, per, cols, pocket}) {
+export function FlipBinder({pages, per, cols, pocket, look}) {
   const spreads = spreadsOf(pages.length);
   const [at, setAt] = useState(0);
   const [turn, setTurn] = useState(null);          // a page turning: {dir: 1 forward, -1 back; go: under way}
@@ -375,7 +395,7 @@ export function FlipBinder({pages, per, cols, pocket}) {
   }, [turn]);
   useEffect(() => {
     const key = e => {
-      if (e.target.closest && e.target.closest("input,textarea,select,.sheet")) return;
+      if (e.target.closest && e.target.closest("input,textarea,select,.sheet") || document.querySelector(".zoom")) return;
       if (e.key === "ArrowRight") flipRef.current(1);
       else if (e.key === "ArrowLeft") flipRef.current(-1);
     };
@@ -401,7 +421,11 @@ export function FlipBinder({pages, per, cols, pocket}) {
   if (turn && turn.dir < 0) { L = spreads[s - 1][0]; leaf = ["back", side(spreads[s][0], "left"), side(spreads[s - 1][1], "right")]; }
   // (a page's margin and the gaps between pockets, as parts of the spread's width: cqw)
   const u = n => (n / (2 * pw) * 100).toFixed(3) + "cqw";
-  return html`<div class="flip" style=${"--cols:" + cols + ";--ratio:" + (2 * pw / ph).toFixed(3) + ";--fpad:" + u(7) + ";--fgap:" + u(5)}>
+  const lk = look || lookOf(null), sleeve = lk.sleeve[2];
+  const cls = "flip" + (lk.page ? " paged" + (lk.page[0] === "black" ? " page-dark" : "") : "") + (sleeve ? " sleeved" + (lk.sleeve[0] === "clear" ? " sleeve-clear" : "") : "");
+  const style = "--cols:" + cols + ";--ratio:" + (2 * pw / ph).toFixed(3) + ";--fpad:" + u(7) + ";--fgap:" + u(5) + ";--cover:" + lk.binder[2]
+    + (lk.page ? ";--page-bg:" + lk.page[2] : "") + (sleeve ? ";--sleeve-c:" + sleeve + ";--sleeve-w:" + u(59 * 0.05) : "");
+  return html`<div class=${cls} style=${style}>
     <div class="spread" onPointerDown=${down} onPointerUp=${up} onPointerCancel=${() => { swipe.current = null; }} onDragStart=${e => e.preventDefault()}>
       ${side(L, "left")}${side(R, "right")}
       ${leaf ? html`<div class=${"leaf " + leaf[0] + (turn.go ? " go" : "")}><div class="face">${leaf[1]}</div><div class="face rear">${leaf[2]}</div></div>` : null}
@@ -412,4 +436,59 @@ export function FlipBinder({pages, per, cols, pocket}) {
       <span class="flip-at" aria-live="polite">${spreadName(spreads[s])}</span>
       <button class="icon-btn flip-next" type="button" aria-label="Turn the page" disabled=${s >= spreads.length - 1 || !!turn} onClick=${() => flip(1)}><${Icon} name="back"/></button>
     </div></div>`;
+}
+
+// ---------- a card up close: tap one in the binder. Tap the picture to zoom in on that spot (drag to look around, tap
+// again to zoom out); arrows, a swipe or the arrow keys go to the next pocket. items: [{key, p, pack, fit, have}] ----------
+const ZOOM = 2.6;
+export function ZoomCard({items, at, onAt, onClose}) {
+  const it = items[at];
+  // the spot zoomed in on: {x, y} in percent of the picture (kept with the card it's on: the next card starts whole)
+  const [zoomed, setZoomed] = useState(null);
+  const zoom = zoomed && zoomed.at === at ? zoomed : null, setZoom = z => setZoomed(z ? Object.assign({at}, z) : null);
+  const g = useRef(null), pic = useRef(null), keys = useRef(null);
+  const go = d => { const n = at + d; if (n >= 0 && n < items.length) onAt(n); };
+  keys.current = e => { if (e.key === "Escape") onClose(); else if (e.key === "ArrowRight") go(1); else if (e.key === "ArrowLeft") go(-1); };
+  useEffect(() => {
+    const k = e => keys.current(e);
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, []);
+  if (!it) return null;
+  const down = e => { g.current = {x: e.clientX, y: e.clientY, id: e.pointerId, z: zoom, moved: false}; };
+  const move = e => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId || !s.z) return;
+    const r = pic.current.getBoundingClientRect(), dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) s.moved = true;
+    // (dragging the zoomed picture: the spot looked at moves the other way, staying on the picture)
+    const c = v => Math.max(0, Math.min(100, v));
+    setZoom({x: c(s.z.x - dx / (ZOOM - 1) / r.width * 100), y: c(s.z.y - dy / (ZOOM - 1) / r.height * 100)});
+  };
+  const up = e => {
+    const s = g.current;
+    g.current = null;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.z && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { go(dx < 0 ? 1 : -1); return; }
+    if (s.moved || Math.abs(dx) + Math.abs(dy) > 8) return;
+    if (s.z) { setZoom(null); return; }
+    const r = pic.current.getBoundingClientRect();
+    setZoom({x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100});
+  };
+  const p = it.p, name = p ? cleanName(p.name) : "";
+  const code = !p || it.pack ? "" : [p.tag === "center" ? "" : p.number, labelOf(p)].filter(Boolean).join(" ");
+  return html`<div class="zoom" role="dialog" aria-modal="true" aria-label=${name || "Pack art"}>
+    <button class="icon-btn zoom-close" type="button" aria-label="Close" onClick=${onClose}><${Icon} name="close"/></button>
+    <div class="zoom-stage" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => { g.current = null; }} onDragStart=${e => e.preventDefault()}>
+      <div class=${"zoom-pic" + (zoom ? " zoomed" : "")} ref=${pic} style=${zoom ? "transform-origin:" + zoom.x.toFixed(1) + "% " + zoom.y.toFixed(1) + "%;transform:scale(" + ZOOM + ")" : ""}>
+        ${it.pack ? html`<${PackArt} p=${p} fit=${it.fit}/>` : html`<${Sleeve} p=${p} size="big" eager=${true}/>`}</div></div>
+    <div class="zoom-caption">
+      <button class="icon-btn" type="button" aria-label="Previous pocket" disabled=${at === 0} onClick=${() => go(-1)}><${Icon} name="back"/></button>
+      <div class="zoom-text"><b>${it.pack ? "Pack art" : name}</b>
+        <span>${it.pack ? name : code + (it.have ? "" : ", still to get")}</span></div>
+      <button class="icon-btn flip-next" type="button" aria-label="Next pocket" disabled=${at >= items.length - 1} onClick=${() => go(1)}><${Icon} name="back"/></button>
+    </div>
+    ${p ? html`<a class="btn btn-quiet zoom-details" href=${"#/card/" + p.id}>${it.pack ? "Pack details" : "Card details"}</a>` : null}
+  </div>`;
 }

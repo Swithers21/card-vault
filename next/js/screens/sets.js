@@ -5,7 +5,7 @@ import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plura
 import {db, useDb, put, remove} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts} from "../data.js";
 import {back, go} from "../nav.js";
-import {arrange, moved, saveLayout, newPack, newGap, newCopy, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet, dragPocket, holdScroll, FlipBinder} from "./binder.js";
+import {arrange, moved, saveLayout, newPack, newGap, newCopy, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, FitSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
 const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
@@ -91,6 +91,7 @@ export function SetScreen({id}) {
   const [arranging, setArranging] = useState(false);
   const [picked, setPicked] = useState(null);        // the pocket being moved (its key)
   const [placing, setPlacing] = useState(null);      // a new empty spot or pack art waiting for its pocket: {key, what}
+  const [zoomAt, setZoomAt] = useState(null);        // flipping: the card up close (its place among the pockets)
   const [undo, setUndo] = useState(null);
   const layout = list && list.layout;
   const slots = useMemo(() => arrange(cards, layout), [cards, layout]);
@@ -130,6 +131,8 @@ export function SetScreen({id}) {
   };
   const endArranging = () => { setArranging(false); setPicked(null); setPlacing(null); setUndo(null); };
   const flipView = list.view === "flip" && !arranging;   // (arranging: the pages down the screen, to drag between)
+  // (flipping: a tap on a card shows it up close, then the next pocket and the next)
+  const zoomable = flipView ? shown.filter(x => x.card || x.pack) : [];
   const pocket = (slot, bare) => {
     const have = slot.card && full.get(slot.key), on = picked === slot.key;
     const cls = "pocket" + (slot.card && !have ? " missing" : "") + (slot.pack ? " pocket-pack" : "") + (slot.gap ? " pocket-gap" : "") + (on ? " picked" : "");
@@ -140,6 +143,7 @@ export function SetScreen({id}) {
     if (arranging) return html`<button type="button" class=${cls} key=${slot.key} data-key=${String(slot.key)} aria-pressed=${on} aria-label=${pocketName(slot)}
       onPointerDown=${placing ? null : e => dragPocket(e, drop)} onClick=${() => tap(slot)}>${inner}</button>`;
     if (slot.gap) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
+    if (bare) return html`<button type="button" class=${cls} key=${slot.key} title=${pocketName(slot)} aria-label=${"Up close: " + pocketName(slot)} onClick=${() => setZoomAt(zoomable.indexOf(slot))}>${inner}</button>`;
     return html`<a class=${cls} key=${slot.key} href=${"#/card/" + (slot.pack || p.id)} title=${bare ? pocketName(slot) : null}>${inner}</a>`;
   };
   return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>${list.name}</h1>
@@ -156,7 +160,7 @@ export function SetScreen({id}) {
       ${ex && ex.centers ? html`<button type="button" class="chip" aria-pressed=${list.centers !== false} onClick=${() => put("lists", Object.assign({}, list, {centers: list.centers === false}))}>Field centers</button>` : null}
     </div>
     ${also ? html`<p class="hint" style="margin:-8px 0 18px">${also}</p>` : null}
-    ${flipView ? html`<${FlipBinder} key=${list.id + ":" + per} pages=${pages} per=${per} cols=${cols} pocket=${x => pocket(x, true)}/>`
+    ${flipView ? html`<${FlipBinder} key=${list.id + ":" + per} pages=${pages} per=${per} cols=${cols} pocket=${x => pocket(x, true)} look=${lookOf(list)}/>`
     : html`<div class=${"binder" + (arranging ? " arranging" : "") + (placing ? " placing" : "")} style=${"--cols:" + cols + ";--page-min:" + pageMinOf(per) + "px"}>${pages.map((pg, n) => html`<section class="page" key=${n} aria-label=${"Page " + (n + 1)}>
       <div class="page-n">Page ${n + 1}</div>
       <div class=${"pockets" + (cols >= 4 ? " dense" : "")}>${pg.map(x => pocket(x))}</div>
@@ -164,6 +168,8 @@ export function SetScreen({id}) {
     ${cards && !shown.length ? html`<p class="hint">${show === "need" ? "Nothing missing." : "None yet."}</p>` : null}
     <div class="btn-row" style="margin-top:28px"><button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
     ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}
+    ${zoomAt != null && zoomable[zoomAt] ? html`<${ZoomCard} at=${zoomAt} onAt=${setZoomAt} onClose=${() => setZoomAt(null)}
+      items=${zoomable.map(x => ({key: x.key, p: x.card || prods.get(x.pack) || null, pack: !!x.pack, fit: list.fit && list.fit[x.key], have: x.card ? full.get(x.key) : true}))}/>` : null}
     ${sheet === "binder" ? html`<${BinderSheet} list=${list} onClose=${() => setSheet(null)} onArrange=${() => { setShow("all"); setArranging(true); setSheet(null); }}/>` : null}
     ${sheet === "pack" ? html`<${PackPicker} list=${list} onPick=${p => place(newPack(p.id), "pack art")} onClose=${() => setSheet(null)}/>` : null}
     ${sheet === "fit" && picked != null && String(picked).startsWith("pack:") ? html`<${FitSheet} list=${list} slotKey=${picked} p=${prods.get(+String(picked).split(":")[1]) || null}
