@@ -91,7 +91,7 @@ class MasterSetExtras(unittest.TestCase):
         self.start(page, "betb", "Beyond the Brave")
         page.wait_for_function("document.querySelectorAll('.pocket').length === 7")
         # the set's cards in number order (Token Stampede is a card), then its promo, its token, its field center
-        self.assertEqual(self.tags(page), ["EN036 Ultra", "EN036 QCSR", "EN050 Common", "EN100 Common", "ENSP1 Secret", "EN052 Token", "Field center"])
+        self.assertEqual(self.tags(page), ["EN036 Ultra", "EN036 QCSR", "EN050 Common", "EN100 Common", "ENSP1 Secret", "TKN5-EN052 Token", "Field center"])
         self.assertIn("0 of 7", page.inner_text(".worth"))
         self.assertIn("Every card in every rarity, plus 1 promo, 1 token and 1 field center card.", page.inner_text("#main"))
         # having the field center counts
@@ -105,7 +105,7 @@ class MasterSetExtras(unittest.TestCase):
         page.locator(".chip", has_text="Tokens").click()
         page.wait_for_function("document.querySelectorAll('.pocket').length === 5")
         self.assertIn("plus 1 promo.", page.inner_text("#main"))
-        self.assertNotIn("EN052 Token", self.tags(page))
+        self.assertNotIn("TKN5-EN052 Token", self.tags(page))
         page.locator(".chip", has_text="Field centers").click()
         page.wait_for_function("document.querySelectorAll('.pocket').length === 6")
         self.assertEqual(self.tags(page)[-1], "Field center")
@@ -122,7 +122,7 @@ class MasterSetExtras(unittest.TestCase):
         page = self.open()
         self.start(page, "stbl", "Starstrike Blast")
         page.wait_for_function("document.querySelectorAll('.pocket').length === 4")
-        self.assertEqual(self.tags(page), ["EN001 Common", "EN020 Ultra", "ENSP1 Ultra", "Field center"])
+        self.assertEqual(self.tags(page), ["EN001 Common", "EN020 Ultra", "STBL-ENSP1 Ultra", "Field center"])
         self.assertIn("plus 1 promo and 1 field center card.", page.inner_text("#main"))
 
     def test_field_center_page_and_chase_cards(self):

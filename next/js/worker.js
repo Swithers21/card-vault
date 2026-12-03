@@ -106,20 +106,13 @@ function photoKey(name) {
   while ((t = s.replace(/\s*\([^()]*\)\s*$/, "").trim()) !== s) s = t;
   return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
 }
-// the card a token names: "Field Center Token: Dracotail Urgula", "Token: Kaiba & Blue-Eyes Ultimate Dragon",
-// 'Token: Kite and "Number 62: Galaxy-Eyes Prime Photon Dragon"'
-function tokenKeys(name) {
-  const m = /token:\s*(.+)$/i.exec(name || "");
-  if (!m) return [];
-  const quoted = /"([^"]+)"/.exec(m[1]), parts = m[1].split(/\s+(?:&|and)\s+/i);
-  return [quoted && quoted[1], parts.length > 1 && parts.slice(1).join(" & "), m[1]].filter(Boolean).map(photoKey);
-}
 // up to two other products whose photo can stand in for a printing's: the same card's other printings (the same rarity
-// first), a token's card, or a sealed product's other print runs (the same set first)
+// first), or a sealed product's other print runs (the same set first). Not for a token or a field center: one with the
+// same name is another picture ("Token: Yugi" from a tin), and the card a token names isn't the token.
 function photosFor(r) {
   const c = C.cards, sealed = (c.kind[r] & 3) === 1;
-  let rows = (sealed ? sealedPhotos.get(sealedKeyOf[c.name[r]]) : cardPhotos.get(photoKeyOf[c.name[r]])) || [];
-  if (!rows.length && !sealed) for (const k of tokenKeys(C.names[c.name[r]])) { rows = cardPhotos.get(k) || []; if (rows.length) break; }
+  if (!sealed && tagOf[r]) return [];
+  const rows = (sealed ? sealedPhotos.get(sealedKeyOf[c.name[r]]) : cardPhotos.get(photoKeyOf[c.name[r]])) || [];
   const near = x => sealed ? (c.set[x] === c.set[r] ? 1 : 0) : (c.rar[x] === c.rar[r] ? 1 : 0);
   return rows.filter(x => x !== r).sort((a, b) => near(b) - near(a)).slice(0, 2).map(x => c.id[x]);
 }

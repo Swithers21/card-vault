@@ -1,7 +1,7 @@
 // Master sets: a set's every card in every rarity, its promos (the Premiere promo, "BETB-ENSP1"), its tokens and its
 // field center cards, laid out as binder pages of nine pockets; and checklists of your own (every chibi card, say).
 // What's missing is faded, with its price.
-import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, labelOf, toast, uid, fmtDate} from "../ui.js";
+import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, labelOf, codeIn, toast, uid, fmtDate} from "../ui.js";
 import {db, useDb, put, remove} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts, ruleCards} from "../data.js";
 import {TEMPLATES, hasRules, rulesSummary, RulesEditor, RulesPreview, RulesSheet} from "./rules.js";
@@ -142,7 +142,7 @@ export function SetScreen({id}) {
     const p = slot.card;
     const inner = slot.gap ? html`<div class="sleeve"></div><div class="pocket-tag"><span>Empty spot</span></div>`
       : slot.pack ? html`<${PackArt} p=${prods.get(slot.pack) || null} fit=${list.fit && list.fit[slot.key]}/><div class="pocket-tag"><span>Pack art</span></div>`
-      : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : list.kind === "set" ? (p.number || "").replace(/^.*-/, "") : p.number || ""} ${labelOf(p)}${slot.copy ? " (extra)" : ""}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
+      : html`<${Sleeve} p=${p}/><div class="pocket-tag"><span>${p.tag === "center" ? "" : list.kind === "set" ? codeIn(p) : p.number || ""} ${labelOf(p)}${slot.copy ? " (extra)" : ""}</span>${have ? null : html`<b class="num">${money(cheapest(p))}</b>`}</div>`;
     if (arranging) return html`<button type="button" class=${cls} key=${slot.key} data-key=${String(slot.key)} aria-pressed=${on} aria-label=${pocketName(slot)}
       onPointerDown=${placing ? null : e => dragPocket(e, drop)} onClick=${() => tap(slot)}>${inner}</button>`;
     if (slot.gap) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
