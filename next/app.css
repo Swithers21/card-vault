@@ -519,3 +519,6 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .spares-link{margin:6px 0 4px}
 .spares-link .row-end{white-space:nowrap}
 .spares-link .row-end svg{width:18px;height:18px;margin-left:4px;vertical-align:-3px}
+/* listing the shop's stock (screens/listing.js) */
+.pct-in{display:flex;align-items:center;gap:10px;color:var(--ink-2)}
+.pct-in .input{max-width:6.5rem}
