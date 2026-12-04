@@ -524,3 +524,7 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .pct-in .input{max-width:6.5rem}
 /* exporting sales: the year's totals, two by two */
 .sales-totals{grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 10px}
+/* your price on a want (screens/hunt.js), and the Hunt tab's count of wants at it */
+.want-price{display:block;margin-top:3px;font-size:.88rem;text-align:left}
+.tab{position:relative}
+.tab-badge{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--gain);color:var(--acrylic);font:700 .72rem/18px var(--sans);text-align:center}

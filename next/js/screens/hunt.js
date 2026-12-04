@@ -1,9 +1,10 @@
 // The hunt: is this a good price (at a show, online)? Your want list, cards apart from sealed product, each set by
-// itself. Everything still missing from your master sets, cheapest first, each with its TCGplayer page. Every set and
-// master set folds open and shut, and stays as you left it (on this device).
+// itself, each with the price you'd pay if you like; wants whose market price is down to yours, first. Everything still
+// missing from your master sets, cheapest first, each with its TCGplayer page. Every set and master set folds open and
+// shut, and stays as you left it (on this device).
 import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, shortRarity, labelOf, toast, uid, round2, tcgplayerUrl} from "../ui.js";
 import {db, useDb, put, remove} from "../store.js";
-import {search, priceOf, products, productNow, CONDITIONS, condFactor, editionsOf, bySet} from "../data.js";
+import {search, priceOf, products, productNow, useProducts, CONDITIONS, condFactor, editionsOf, bySet} from "../data.js";
 import {useChecklist} from "./sets.js";
 
 // a sealed product (a box, a pack, a tin...), not a card (a field center card is a card)
@@ -33,6 +34,48 @@ function SectionHead({title, n, word, total, keys, open, setOpen}) {
   const all = keys.length > 0 && keys.every(k => open[k]);
   return html`<section class="section-h hunt-head"><h2>${title}</h2>${n ? html`<span class="hint">${plural(n, word)}, about ${moneyBig(total)}${keys.length > 1
     ? html`<button class="link hunt-all" type="button" onClick=${() => setOpen(keys, !all)}>${all ? "Close all" : "Open all"}</button>` : null}</span>` : null}</section>`;
+}
+
+// ---------- your price: a want's market price down to what you'd pay ----------
+// {market, target} when it's there, else null
+export const dealOf = (w, p) => {
+  const pr = p && priceOf(p);
+  return w.target != null && pr && pr.m != null && pr.m <= w.target ? {market: pr.m, target: w.target, low: pr.low} : null;
+};
+// the wants at your price (for the Hunt tab's count too): [{w, p, deal}], the biggest saving first
+export function useDeals() {
+  const store = useDb();
+  const priced = store.wants.filter(w => w.target != null);
+  const prods = useProducts(priced.map(w => w.pid));
+  return priced.map(w => { const p = prods.get(w.pid); return {w, p, deal: dealOf(w, p)}; }).filter(x => x.deal)
+    .sort((a, b) => (b.deal.target - b.deal.market) - (a.deal.target - a.deal.market));
+}
+function Deals() {
+  const deals = useDeals();
+  if (!deals.length) return null;
+  return html`<section class="section-h hunt-head"><h2>At your price</h2><span class="hint">${plural(deals.length, "want")}</span></section>
+    <div class="rows deals">${deals.map(({w, p, deal}) => html`<div class="row" key=${w.id}>
+      <a href=${"#/card/" + w.pid} style="width:44px;display:block"><${Sleeve} p=${p}/></a>
+      <a href=${"#/card/" + w.pid} style="text-decoration:none;min-width:0"><div class="row-title">${cleanName(p.name)}</div>
+        <div class="row-sub">Market <b class="gain">${money(deal.market)}</b> · your price ${money(deal.target)}${deal.low != null ? " · lowest listing " + money(deal.low) : ""}</div></a>
+      <span class="row-end"><a class="btn" href=${tcgplayerUrl(p)} target="_blank" rel="noopener">Buy</a></span></div>`)}</div>`;
+}
+// what you'd pay for a want: a price, or a share of the market price; or none
+function TargetSheet({w, p, onClose}) {
+  const pr = p && priceOf(p);
+  const [v, setV] = useState(w.target != null ? String(w.target) : "");
+  const save = t => { toast(t == null ? "Your price taken off" : "Your price: " + money(t), put("wants", Object.assign({}, w, {target: t}))); onClose(); };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="targetTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="targetTitle">Your price</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <p class="hint" style="margin-top:0">${p ? cleanName(p.name) + (p.number ? " · " + p.number : "") : ""}. Market ${money(pr && pr.m)}${pr && pr.low != null ? ", lowest listing " + money(pr.low) : ""}.
+        When the market price is down to your price, it's at the top of the hunt.</p>
+      <label class="field"><span>You'd pay</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${v} onInput=${e => setV(e.target.value)} style="max-width:12rem" autofocus/></label>
+      ${pr && pr.m != null ? html`<div class="seg" style="margin:-4px 0 14px">${[90, 80, 70].map(n => html`<button type="button" class="chip" onClick=${() => setV(String(round2(pr.m * n / 100)))}>${n}% · ${money(pr.m * n / 100)}</button>`)}</div>` : null}
+      <div class="btn-row"><button class="btn btn-ink" type="button" disabled=${!(+v > 0)} onClick=${() => save(round2(+v))}>Save</button>
+        ${w.target != null ? html`<button class="btn btn-quiet" type="button" onClick=${() => save(null)}>No price</button>` : null}</div>
+    </div>`;
 }
 
 // how an asking price compares: under 85% of the market price is good, up to 105% fair, more is high
@@ -65,6 +108,7 @@ export function HuntScreen() {
     ${res.length ? html`<div class="rows" style="margin-bottom:8px">${res.map(p => html`<button type="button" class="row" key=${p.id} onClick=${() => { setChecking(p); }}>
       <span style="width:40px"><${Sleeve} p=${p}/></span><span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${p.number || p.setCode} · ${shortRarity(p.rarity)}</div></span>
       <span class="row-end num">${money(priceOf(p)?.m)}</span></button>`)}</div>` : null}
+    <${Deals}/>
     <${WantSection} kind="card" title="Cards you want" word="card" items=${found.filter(x => !isSealed(x.p))} lost=${lost} open=${open} setOpen=${setOpen}
       empty="Add cards from their page with “Want it”."/>
     <${WantSection} kind="sealed" title="Sealed product you want" word="product" items=${found.filter(x => isSealed(x.p))} open=${open} setOpen=${setOpen}
@@ -85,10 +129,14 @@ function WantSection({kind, title, word, items, lost, open, setOpen, empty}) {
 }
 function WantRow({w, p}) {
   const pr = p && priceOf(p);
+  const [pricing, setPricing] = useState(false);
   const sub = !p ? "Not in TCGplayer's card list any more" : isSealed(p) ? (pr && pr.low != null ? "Lowest listing " + money(pr.low) : "") : [p.number, labelOf(p)].filter(Boolean).join(" · ");
+  const deal = dealOf(w, p);
   return html`<div class="row">
     <a href=${"#/card/" + w.pid} style="width:44px;display:block"><${Sleeve} p=${p}/></a>
-    <a href=${"#/card/" + w.pid} style="text-decoration:none;min-width:0"><div class="row-title">${p ? cleanName(p.name) : "A printing you wanted"}</div><div class="row-sub">${sub}</div></a>
+    <span style="min-width:0"><a href=${"#/card/" + w.pid} style="text-decoration:none"><div class="row-title">${p ? cleanName(p.name) : "A printing you wanted"}</div><div class="row-sub">${sub}</div></a>
+      ${p ? html`<button class="link want-price" type="button" onClick=${() => setPricing(true)}>${w.target != null ? html`Your price ${money(w.target)}${deal ? html` <b class="gain">· at it now</b>` : null}` : "Set your price"}</button>` : null}</span>
+    ${pricing ? html`<${TargetSheet} w=${w} p=${p} onClose=${() => setPricing(false)}/>` : null}
     <span class="row-end"><div class="num">${money(pr && pr.m)}</div>${p ? html`<a class="hint" href=${tcgplayerUrl(p)} target="_blank" rel="noopener">Buy</a>` : null}
       <button class="hint" type="button" style="border:0;background:none;padding:4px 0 0 10px;text-decoration:underline" onClick=${() => toast("Taken off your want list", remove("wants", w.id))}>Remove</button></span></div>`;
 }

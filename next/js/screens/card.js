@@ -61,7 +61,7 @@ export function CardScreen({id, item}) {
           ${p.kind === "sealed" ? html`<${OpenButton} p=${p} copy=${copy}/>` : null}
           <button class=${"btn" + (p.kind === "sealed" && copy ? "" : " btn-ink")} type="button" onClick=${() => setAdding("mine")}><${Icon} name="plus"/>${copies.some(c => !c.stock) ? "Add another" : "Add to collection"}</button>
           <button class="btn" type="button" onClick=${() => setAdding("shop")}>Add to shop stock</button>
-          ${wanted ? html`<a class="btn" href="#/hunt">On your want list</a>`
+          ${wanted ? html`<a class="btn" href="#/hunt">On your want list${wanted.target != null ? " · " + money(wanted.target) : ""}</a>`
             : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
           <button class="btn btn-quiet" type="button" onClick=${() => setPhoto(true)}><${Icon} name="camera"/>${ownPhoto(p.id) ? "Your photo" : "Add your photo"}</button>
           <a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>
