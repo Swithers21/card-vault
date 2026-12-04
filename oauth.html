@@ -44,12 +44,27 @@
   try { history.replaceState(null, "", location.pathname); } catch (e) {}
   var expected = null;
   try { expected = localStorage.getItem(STATE_KEY); } catch (e) {}
+  // The new Card Vault also asks which Google account this is: Google's own number for it (no name or email), so the
+  // quiet sign-in can say which account to use when you're signed in to more than one. Kept when it's the answer to
+  // the sign-in Card Vault started (its nonce).
+  function keepAccount(idToken) {
+    var NONCE_KEY = "cardvault.v2.gdriveNonce";
+    try {
+      var nonce = localStorage.getItem(NONCE_KEY);
+      localStorage.removeItem(NONCE_KEY);
+      if (!idToken || !nonce) return;
+      var b64 = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      var claims = JSON.parse(atob(b64 + "===".slice((b64.length + 3) % 4)));
+      if (claims && claims.nonce === nonce && /^\d{1,40}$/.test(String(claims.sub || ""))) localStorage.setItem("cardvault.v2.gdriveAccount", String(claims.sub));
+    } catch (e) {}
+  }
   var msg;
   if (params.get("access_token") && expected && params.get("state") === expected) {
     var seconds = parseInt(params.get("expires_in"), 10) || 3600;
     try {
       localStorage.setItem(TOKEN_KEY, JSON.stringify({token: params.get("access_token"), expiresAt: Date.now() + (seconds - 60) * 1000}));
       localStorage.removeItem(STATE_KEY);
+      keepAccount(params.get("id_token"));
       msg = {ok: true};
     } catch (e) {
       msg = {error: "storage"};
@@ -64,9 +79,12 @@
     if (msg.ok) quiet.failedAt = 0; else if (silent) quiet.failedAt = Date.now();
     if (msg.ok || silent) localStorage.setItem(SILENT_KEY, JSON.stringify(quiet));
   } catch (e) {}
+  // (the new Card Vault, in next/, notes that the sign-in should come back to it)
+  var home = "./";
+  try { if (localStorage.getItem("cardvault.v2.gdriveReturn") === "next/") { home = "next/"; localStorage.removeItem("cardvault.v2.gdriveReturn"); } } catch (e) {}
   if (silent) {
     if (msg.ok) { try { var ch0 = new BroadcastChannel("cardvault-google"); ch0.postMessage(msg); ch0.close(); } catch (e) {} }
-    location.replace("./");
+    location.replace(home);
     return;
   }
   try { var ch = new BroadcastChannel("cardvault-google"); ch.postMessage(msg); ch.close(); } catch (e) {}
@@ -88,9 +106,6 @@
   }
   // (a link back only when this is Card Vault's own window; in a separate sign-in window it would open a second copy)
   back.hidden = !sameWindow;
-  // (the new Card Vault, in next/, notes that the sign-in should come back to it)
-  var home = "./";
-  try { if (localStorage.getItem("cardvault.v2.gdriveReturn") === "next/") { home = "next/"; localStorage.removeItem("cardvault.v2.gdriveReturn"); } } catch (e) {}
   back.href = home;
   if (sameWindow) {
     if (msg.ok) location.replace(home);

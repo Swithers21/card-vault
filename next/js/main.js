@@ -4,7 +4,7 @@ import {html, render, useState, useEffect, Icon, Toasts} from "./ui.js";
 import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
 import {back} from "./nav.js";
-import {startSync, signIn, turnOff, syncNow, useSync} from "./sync.js";
+import {startSync, signIn, turnOff, syncNow, useSync, autoSignIn, setAutoSignIn, turnedDown} from "./sync.js";
 import {startPhotos} from "./photos.js";
 import {CardsScreen} from "./screens/cards.js";
 import {AddScreen} from "./screens/add.js";
@@ -113,11 +113,14 @@ export function SettingsScreen() {
 function SyncSection() {
   const st = useSync();
   const when = st.last ? new Date(st.last).toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"}) : "";
+  const auto = autoSignIn(), down = auto && turnedDown();
   const words = {
     off: "Keep your cards, master sets, wants, sales and your own card photos the same on the Duo and the PC, through your Google Drive. Card Vault can only see the files it makes there.",
     syncing: "Syncing…",
-    on: "On. Last synced " + when + ". Changes go across a few seconds after you make them, and come in when you open Card Vault.",
-    paused: "Paused: Google's sign-in lasts an hour, so sign in again to carry on. Nothing is lost meanwhile; it catches up.",
+    on: "On. Last synced " + when + ". Changes go across a few seconds after you make them, and come in when you open Card Vault." + (auto ? " Google's sign-in lasts an hour; Card Vault renews it by itself." : ""),
+    paused: down ? "Paused: Google wants you to sign in again yourself this time. Nothing is lost meanwhile; it catches up."
+      : auto ? "Paused: Google's sign-in ran out (it lasts an hour). Card Vault signs back in by itself when you open it, come back to it, or leave it a minute; or sign in again now. Nothing is lost meanwhile."
+      : "Paused: Google's sign-in lasts an hour, so sign in again to carry on. Nothing is lost meanwhile; it catches up.",
     trouble: "Couldn't sync just now (" + (st.error || "no connection") + "). It tries again by itself."
   }[st.state];
   return html`<section class="section-h"><h2>Sync between your devices</h2></section>
@@ -127,7 +130,9 @@ function SyncSection() {
         : st.state === "paused" ? html`<button class="btn btn-ink" type="button" onClick=${() => signIn()}>Sign in again</button>`
         : html`<button class="btn" type="button" disabled=${st.state === "syncing"} onClick=${() => syncNow()}>Sync now</button>`}
       ${st.state !== "off" ? html`<button class="btn btn-quiet" type="button" onClick=${turnOff}>Turn off sync</button>` : null}
-    </div>`;
+    </div>
+    ${st.state !== "off" ? html`<label class="check" style="margin-top:12px"><input type="checkbox" checked=${auto} onChange=${e => setAutoSignIn(e.target.checked)}/>
+      <span>Sign back in to Google by itself<br/><small class="hint">When the hour-long sign-in runs out: a quick trip to Google and back, with nothing to tap</small></span></label>` : null}`;
 }
 
 // your PriceCharting key: kept on this device only
