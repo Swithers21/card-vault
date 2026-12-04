@@ -313,6 +313,9 @@ a{color:inherit}
 .pack-hold-words small{font:600 clamp(.42rem,8cqw,.75rem)/1 var(--semi);opacity:.7}
 .check{display:flex;gap:10px;align-items:flex-start;margin:4px 0 10px;cursor:pointer}
 .check input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--ink)}
+.check small.hint{display:block;margin:2px 0 0}
+/* on the way to Google to sign back in (a moment): nothing to tap meanwhile */
+.leaving{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:24px;text-align:center;background:var(--acrylic);color:var(--ink);font:700 1.05rem/1.3 var(--sans)}
 .hold-add{display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px;align-items:start;margin-top:22px;padding-top:18px;border-top:1px solid var(--hair)}
 .hold-add h3{margin:0 0 4px;font:700 1.15rem/1.15 var(--cond)}
 .hold-add .hint{margin:0 0 10px}
