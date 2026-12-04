@@ -22,6 +22,7 @@ export function ShopScreen() {
   const [selling, setSelling] = useState(null);
   const [importing, setImporting] = useState(false);
   const [listing, setListing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const toList = stock.reduce((t, o) => t + unlisted(o.item), 0);
   const stockValue = stock.reduce((t, o) => t + o.total, 0), stockCount = stock.reduce((t, o) => t + o.item.qty, 0);
   const months = useMemo(() => {
@@ -45,7 +46,7 @@ export function ShopScreen() {
     </div>
     <div class="btn-row" style="margin:0 0 6px">${stock.length ? html`<button class="btn" type="button" onClick=${() => setListing(true)}><${Icon} name="down"/>List your stock</button>` : null}
       <button class="btn" type="button" onClick=${() => setImporting(true)}>Bring in SortSwift orders</button>
-      ${store.sales.length ? html`<button class="btn btn-quiet" type="button" onClick=${exportSales}>Export sales</button>` : null}</div>
+      ${store.sales.length ? html`<button class="btn btn-quiet" type="button" onClick=${() => setExporting(true)}>Export sales</button>` : null}</div>
     <${SparesLink}/>
     <section class="section-h"><h2>Stock</h2><span class="hint">${toList ? plural(toList, "card") + " not listed yet · " : ""}Tap a card to sell it</span></section>
     ${stock.length ? html`<${CardGrid} items=${stock.slice().sort((a, b) => (b.value ?? 0) - (a.value ?? 0))} keyOf=${o => o.item.id}
@@ -62,25 +63,66 @@ export function ShopScreen() {
         <span class="row-end num"><span class=${m.profit >= 0 ? "gain" : "loss"}>${signed(m.profit)}</span></span></div>`)}</div>` : null}
     ${selling ? html`<${SellSheet} o=${selling} onClose=${() => setSelling(null)}/>` : null}
     ${importing ? html`<${OrdersSheet} onClose=${() => setImporting(false)}/>` : null}
-    ${listing ? html`<${ListSheet} onClose=${() => setListing(false)}/>` : null}`;
+    ${listing ? html`<${ListSheet} onClose=${() => setListing(false)}/>` : null}
+    ${exporting ? html`<${SalesSheet} onClose=${() => setExporting(false)}/>` : null}`;
 }
 
-// every sale as a spreadsheet file (for your records, or taxes)
-function exportSales() {
+// the sales as a spreadsheet file (for your records, or taxes): one year's, or every year's; each sale, then the totals
+const yearsOf = sales => [...new Set(sales.map(s => String(s.date).slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
+export function salesTotals(sales) {
+  const t = {sales: sales.length, cards: 0, sold: 0, fees: 0, cost: 0, noCost: 0};
+  for (const s of sales) {
+    t.cards += s.qty; t.sold += s.price * s.qty; t.fees += s.fees || 0;
+    if (s.cost != null) t.cost += s.cost * s.qty; else t.noCost += s.qty;
+  }
+  for (const k of ["sold", "fees", "cost"]) t[k] = round2(t[k]);
+  t.profit = round2(t.sold - t.fees - t.cost);
+  return t;
+}
+export function salesFile(sales) {
   const cell = v => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const head = ["Date", "Card", "Quantity", "Price each", "Total", "Fees", "Cost each", "Profit", "Sold on", "Order"];
-  const rows = db.sales.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map(s => {
-    const total = round2(s.price * s.qty);
-    return [s.date, s.name, s.qty, s.price.toFixed(2), total.toFixed(2), (s.fees || 0).toFixed(2), s.cost == null ? "" : s.cost.toFixed(2),
-      s.cost == null ? "" : round2(total - (s.fees || 0) - s.cost * s.qty).toFixed(2), s.channel || "", s.order || ""];
+  const head = ["Date", "Card", "Edition", "Condition", "Quantity", "Price each", "Total", "Fees", "Cost each", "Cost total", "Profit", "Sold on", "Order"];
+  const rows = sales.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map(s => {
+    const total = round2(s.price * s.qty), cost = s.cost == null ? null : round2(s.cost * s.qty);
+    return [s.date, s.name, s.ed || "", s.cond ? condName(s.cond) : "", s.qty, s.price.toFixed(2), total.toFixed(2), (s.fees || 0).toFixed(2),
+      s.cost == null ? "" : s.cost.toFixed(2), cost == null ? "" : cost.toFixed(2), cost == null ? "" : round2(total - (s.fees || 0) - cost).toFixed(2), s.channel || "", s.order || ""];
   });
-  const text = "\ufeff" + [head].concat(rows).map(r => r.map(cell).join(",")).join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], {type: "text/csv;charset=utf-8"}));
-  a.download = "Withering TCG sales " + today() + ".csv";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast("Exported " + plural(rows.length, "sale"));
+  const t = salesTotals(sales);
+  // (the totals, under a blank line; with no price paid written down, a card counts as costing nothing)
+  const foot = [[], ["Totals", plural(t.sales, "sale"), "", "", t.cards, "", t.sold.toFixed(2), t.fees.toFixed(2), "", t.cost.toFixed(2), t.profit.toFixed(2),
+    t.noCost ? plural(t.noCost, "card") + " with no price paid" : "", ""]];
+  return "\ufeff" + [head].concat(rows, foot).map(r => r.map(cell).join(",")).join("\r\n");
+}
+function SalesSheet({onClose}) {
+  const store = useDb();
+  const years = yearsOf(store.sales), thisYear = today().slice(0, 4);
+  const [year, setYear] = useState(years.includes(thisYear) ? thisYear : years[0] || "all");
+  const sales = store.sales.filter(s => year === "all" || String(s.date).startsWith(year)), t = salesTotals(sales);
+  const save = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([salesFile(sales)], {type: "text/csv;charset=utf-8"}));
+    a.download = "Withering TCG sales " + (year === "all" ? "to " + today() : year) + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast("Exported " + plural(sales.length, "sale"));
+    onClose();
+  };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="salesTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="salesTitle">Export sales</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <div class="field"><span>Which sales</span><div class="seg" role="group" aria-label="Which sales">${years.map(y => html`<button type="button" class="chip" aria-pressed=${year === y} onClick=${() => setYear(y)}>${y}</button>`)}
+        <button type="button" class="chip" aria-pressed=${year === "all"} onClick=${() => setYear("all")}>Every year</button></div></div>
+      <div class="facts sales-totals">
+        <div class="fact"><b>${money(t.sold)}</b><span>Sold, ${plural(t.cards, "card")}</span></div>
+        <div class="fact"><b>${money(t.fees)}</b><span>Fees</span></div>
+        <div class="fact"><b>${money(t.cost)}</b><span>What the cards cost you</span></div>
+        <div class="fact"><b class=${t.profit < 0 ? "loss" : "gain"}>${signed(t.profit)}</b><span>Profit</span></div>
+      </div>
+      ${t.noCost ? html`<p class="hint">${plural(t.noCost, "card")} sold with no price paid written down: counted as costing nothing.</p>` : null}
+      <p class="hint">Each sale on a line (date, card, edition, condition, price, fees, cost, profit, where it sold), with the totals at the bottom.</p>
+      <button class="btn btn-ink btn-block" type="button" disabled=${!sales.length} onClick=${save}><${Icon} name="down"/>Download ${year === "all" ? "every year's" : year + "'s"} sales</button>
+    </div>`;
 }
 
 // a sale: how many, for how much, where; the copies leave the stock and the sale is logged with what they cost you

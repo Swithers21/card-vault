@@ -522,3 +522,5 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 /* listing the shop's stock (screens/listing.js) */
 .pct-in{display:flex;align-items:center;gap:10px;color:var(--ink-2)}
 .pct-in .input{max-width:6.5rem}
+/* exporting sales: the year's totals, two by two */
+.sales-totals{grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 10px}

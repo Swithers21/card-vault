@@ -111,12 +111,14 @@ class Orders(unittest.TestCase):
         self.assertIn("1 cancelled or refunded line left out", text)
         page.locator(".sheet .btn-ink").click()
         self.assertIn("Recorded 4 sales, $13.90", page.inner_text(".toast"))
+        page.locator("button", has_text="Export sales").click()
         with page.expect_download() as dl:
-            page.locator("button", has_text="Export sales").click()
+            page.locator(".sheet .btn-ink", has_text="Download").click()
         lines = open(dl.value.path(), encoding="utf-8-sig").read().splitlines()
-        self.assertEqual(lines[0], "Date,Card,Quantity,Price each,Total,Fees,Cost each,Profit,Sold on,Order")
-        self.assertIn("2026-10-14,Chaos Dragon (CORI-EN001),2,0.50,1.00,0.20,0.10,0.60,TCGplayer,1001", lines)
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[0], "Date,Card,Edition,Condition,Quantity,Price each,Total,Fees,Cost each,Cost total,Profit,Sold on,Order")
+        self.assertTrue(any(l.startswith("2026-10-14,Chaos Dragon (CORI-EN001),") and l.endswith(",2,0.50,1.00,0.20,0.10,0.20,0.60,TCGplayer,1001") for l in lines), lines)
+        self.assertEqual(len(lines), 7)                         # (4 sales, a blank line, the totals)
+        self.assertTrue(lines[-1].startswith("Totals,4 sales,"), lines[-1])
 
     def test_reading_files(self):
         page = self.open()
