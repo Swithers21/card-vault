@@ -294,7 +294,7 @@ class BigCollection(unittest.TestCase):
             self.assertLess(drawn, 80)
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             page.wait_for_timeout(400)
-            self.assertIn("Card 0", page.inner_text(".cards"))                    # (the cheapest, last by value)
+            self.assertIn("Card 0", page.locator(".cards").last.inner_text())    # (the cheapest, last by value: in the last price band)
             self.assertLess(page.locator(".cards .tile").count(), 80)
             b.close()
 

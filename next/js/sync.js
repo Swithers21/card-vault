@@ -396,6 +396,12 @@ export async function startSync() {
   // (a sign-in finished in another window or tab)
   addEventListener("storage", e => { if (e.key === TOKEN_KEY && token() && status.state === "paused") syncNow(); });
   lastVisible = Date.now();
-  if (await maybeQuiet(EARLY)) return;   // (off to Google: Card Vault opens again when it's back, and syncs then)
+  // (off to Google: Card Vault opens again when it's back, and syncs then. Due but not just now (a change still being
+  // saved as it opens, say): looked at again each second for a few seconds, rather than left until you come back)
+  for (let i = 0; i < 10; i++) {
+    if (await maybeQuiet(EARLY)) return;
+    if (!quietDue(EARLY)) break;
+    await new Promise(r => setTimeout(r, 1000));
+  }
   syncNow();
 }

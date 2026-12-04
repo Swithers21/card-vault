@@ -197,6 +197,16 @@ class QuietSignIn(unittest.TestCase):
     def test_google_says_no_then_sign_in_again(self):
         page = self.device(-60000, answer="no")
         self.wait_calls(page, 1)
+        # (back from Google: the trip's note cleared by the page that came back, and the "no" written down)
+        end = time.time() + 15
+        while True:
+            try:
+                if page.evaluate("!localStorage.getItem('cardvault.v2.gdrivePending') && (JSON.parse(localStorage.getItem('cardvault.v2.gdriveSilent') || '{}').failedAt || 0) > 0"):
+                    break
+            except Exception:
+                pass   # (between pages)
+            self.assertLess(time.time(), end, "didn't come back from Google")
+            page.wait_for_timeout(100)
         page.wait_for_url(self.url, timeout=15000)
         self.settle(page)
         page.wait_for_selector("text=Sync paused")
