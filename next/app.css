@@ -511,3 +511,11 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 /* (the best pulls: one row of five on a wider screen) */
 .best-pulls{--cols:3}
 @media (min-width:560px){.best-pulls{--cols:5}}
+/* spare copies (screens/spares.js) */
+.spare-row{grid-template-columns:40px minmax(0,1fr) auto;align-items:start}
+.spare-row .row-end{display:grid;justify-items:end;gap:8px}
+.spare-row .row-end .btn{min-height:40px;padding:8px 14px}
+.spare-keep{display:flex;align-items:center;gap:8px;margin-top:6px}
+.spares-link{margin:6px 0 4px}
+.spares-link .row-end{white-space:nowrap}
+.spares-link .row-end svg{width:18px;height:18px;margin-left:4px;vertical-align:-3px}
