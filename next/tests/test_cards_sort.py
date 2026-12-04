@@ -169,9 +169,10 @@ class CardsSort(unittest.TestCase):
           const ranks = ['Common', 'Rare', 'Super Rare', 'Ultra Rare', 'Secret Rare', 'Quarter Century Secret Rare', 'Starlight Rare', '10000 Secret Rare', 'Ultimate Rare',
             'Some New Secret Rare', 'Some New Shiny Rare', ''].sort((a, b) => rarityRank(a) - rarityRank(b));
           return {qty: ids(arrange(list.slice(0, 4), 'qty', false)), place: ids(arrange(list, 'place', false)), placeRev: ids(arrange(list, 'place', true)),
-                  set: ids(arrange(list, 'set', false)), ranks};
+                  set: ids(arrange(list, 'set', false)), ranks, keys: arrange(list.slice(0, 4), 'qty', false).groups.map(g => g.key)};
         }""")
         self.assertEqual(got["qty"], [["1 copy", ["z", "w", "x", "y"]]])                        # (the same count: the dearer first)
+        self.assertEqual(got["keys"], ["qty|1 copy"])                                               # (a heading folded in one order, not in another)
         # no place goes last, even after places that come later than "No place set"; in a place, the newest set first;
         # a copy whose printing hasn't arrived yet waits at the end, under no heading
         self.assertEqual(got["place"], [["Binder", ["z"]], ["Zed tin", ["y", "w"]], ["No place set", ["x"]], ["", ["v"]]])
