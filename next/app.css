@@ -487,3 +487,27 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .crop{width:min(300px,72vw,calc(52dvh * .686));margin:4px auto 0}
 .crop-canvas{display:block;width:100%;border-radius:4px;outline:2px solid var(--ink);outline-offset:3px;touch-action:none;cursor:grab;background:#16181c}
 .crop-canvas:active{cursor:grabbing}
+/* opening a box (screens/opening.js): what's being opened, the packs, the cards pulled */
+.open-what{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;margin:0 0 14px;color:inherit;text-decoration:none}
+.open-what b{display:block;font:700 1.05rem/1.2 var(--sans);margin-bottom:2px}
+.code small{font-size:.72em;font-weight:600;color:var(--ink-3)}
+.pack-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;margin:18px -2px 4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.pack-chip{flex:none;display:grid;justify-items:center;gap:3px;min-width:56px;padding:7px 8px;border-radius:12px;border:1.5px solid var(--hair);background:var(--case);color:var(--ink-2)}
+.pack-chip b{font:700 1.02rem/1 var(--semi);color:var(--ink)}
+.pack-chip small{font-size:.72rem;line-height:1;color:var(--ink-3)}
+.pack-chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink)}
+.pack-chip[aria-pressed="true"] b,.pack-chip[aria-pressed="true"] small{color:var(--on-ink)}
+.pack-now{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 4px}
+.pack-now h2{margin:0;font:700 1.5rem/1.1 var(--cond)}
+.pack-now h2 .hint{font:500 .95rem/1 var(--sans)}
+.pack-now-btns{display:flex;gap:8px;flex-wrap:wrap}
+.pack-now-btns .btn svg{margin:0 -4px 0 2px}
+.pull-pic{display:block;width:40px}
+.pull-row,.pull-found .row{grid-template-columns:40px minmax(0,1fr) auto}
+.pull-found .row-end{white-space:nowrap}
+.pull-found .row-end svg{width:18px;height:18px;margin-left:6px;vertical-align:-3px}
+.stepper-s button{width:36px;height:36px;font-size:1.15rem}
+.stepper-s output{min-width:1.6ch;font-size:1rem}
+/* (the best pulls: one row of five on a wider screen) */
+.best-pulls{--cols:3}
+@media (min-width:560px){.best-pulls{--cols:5}}

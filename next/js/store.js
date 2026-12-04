@@ -7,12 +7,16 @@
 //   sales  what the shop sold: {id, date, pid, name, qty, price (each), fees, cost (each), channel, order, ref}
 //   photos your own photos of cards (photos.js): {id: "ph" + pid, pid, v (which picture), file (its copy in your Drive)}
 //          kept, with the pictures themselves ("pics": {id, v, blob}), in a database of their own
+//   breaks boxes and packs you opened (screens/opening.js): {id, pid (what was opened), name, packsIn, opened, paid
+//          (for it all), mode ("packs": pack by pack, or "all"), place (where the pulls go), from {place, stock}, market
+//          (its price then), started, done, pulls: [{id, pid, ed, qty, pack, item (the copy it went into)}], left}
 // A removed record stays as {id, gone: true, mod} so another device can learn it went (sync).
 import {useState, useEffect} from "./ui.js";
 
-const DB_NAME = "cardvault-next", STORES = ["items", "lists", "wants", "sales", "photos"];
+const DB_NAME = "cardvault-next", STORES = ["items", "lists", "wants", "sales", "photos", "breaks"];
+const DB_VERSION = 2;   // (2: breaks added)
 const PHOTO_DB = "cardvault-next-photos";   // (photos: a database of their own, so nothing else has to change for them)
-export const db = {items: [], lists: [], wants: [], sales: [], photos: [], settings: {}, worth: {}, loaded: false};
+export const db = {items: [], lists: [], wants: [], sales: [], photos: [], breaks: [], settings: {}, worth: {}, loaded: false};
 // removed records ({id, gone: true, mod}), kept so the other device learns they went (sync.js); a few months, then let go
 const gone = Object.fromEntries(STORES.map(s => [s, new Map()]));
 const GONE_KEEP = 120 * 864e5;
@@ -31,9 +35,9 @@ export function useDb() {
 }
 
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-function openDb(name, stores) {
+function openDb(name, stores, version) {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(name, 1);
+    const r = indexedDB.open(name, version || 1);
     r.onupgradeneeded = () => {
       for (const s of stores) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, {keyPath: s === "meta" ? "k" : "id"});
     };
@@ -49,7 +53,7 @@ function takeLoaded(s, recs) {
 export async function load() {
   const main = STORES.filter(s => s !== "photos");
   try {
-    idb = await openDb(DB_NAME, [...main, "meta"]);
+    idb = await openDb(DB_NAME, [...main, "meta"], DB_VERSION);
     const tx = idb.transaction([...main, "meta"]);
     const [lists, meta] = await Promise.all([Promise.all(main.map(s => req(tx.objectStore(s).getAll()))), req(tx.objectStore("meta").getAll())]);
     main.forEach((s, i) => takeLoaded(s, lists[i]));
