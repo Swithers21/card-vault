@@ -9,7 +9,7 @@ import {startPhotos} from "./photos.js";
 import {CardsScreen} from "./screens/cards.js";
 import {AddScreen} from "./screens/add.js";
 import {CardScreen} from "./screens/card.js";
-import {SetsScreen, SetScreen, NewSetScreen} from "./screens/sets.js";
+import {SetsScreen, SetScreen, NewSetScreen, useNewSets} from "./screens/sets.js";
 import {HuntScreen, useDeals} from "./screens/hunt.js";
 import {ShopScreen} from "./screens/shop.js";
 import {MarketScreen, SetMarketScreen} from "./screens/market.js";
@@ -65,12 +65,14 @@ function App() {
   const store = useDb();
   const tab = TAB_OF[r.page] || "cards";
   const deals = useDeals();   // (wants at your price: counted on the Hunt tab)
+  const fresh = useNewSets();  // (sets TCGplayer has added since you looked: counted on the Sets tab)
   if (!store.loaded) return html`<div class="boot"></div>`;
   return html`<div class="shell">
     <main class="screen" id="main"><${Screen} r=${r}/></main>
     <nav class="tabbar" aria-label="Sections">
       ${TABS.map(([k, label]) => html`<a class="tab" href=${"#/" + k} aria-current=${tab === k ? "page" : null}><${Icon} name=${k}/>${label}${k === "hunt" && deals.length
-        ? html`<span class="tab-badge" aria-label=${plural(deals.length, "want") + " at your price"}>${deals.length}</span>` : null}</a>`)}
+        ? html`<span class="tab-badge" aria-label=${plural(deals.length, "want") + " at your price"}>${deals.length}</span>` : null}${k === "sets" && fresh.length
+        ? html`<span class="tab-badge" aria-label=${plural(fresh.length, "new set")}>${fresh.length}</span>` : null}</a>`)}
     </nav>
     <${Toasts}/>
   </div>`;
