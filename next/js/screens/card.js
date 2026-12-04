@@ -9,6 +9,7 @@ import {back, go} from "../nav.js";
 import {AddSheet, PlacePicker, PrintCode, printCode} from "./add.js";
 import {PhotoSheet} from "./photo.js";
 import {ownPhoto} from "../photos.js";
+import {OpenButton, OpeningsOf} from "./opening.js";
 
 export function CardScreen({id, item}) {
   const db = useDb();
@@ -57,7 +58,8 @@ export function CardScreen({id, item}) {
         <${Spark} cls="chart" points=${[pr.d30, pr.d7, pr.d1, pr.m]} label="Price over the last month"/>
         <div class="chart-ends hint"><span>A month ago</span><span>Today</span></div>` : null}
         <div class="btn-row">
-          <button class="btn btn-ink" type="button" onClick=${() => setAdding("mine")}><${Icon} name="plus"/>${copies.some(c => !c.stock) ? "Add another" : "Add to collection"}</button>
+          ${p.kind === "sealed" ? html`<${OpenButton} p=${p} copy=${copy}/>` : null}
+          <button class=${"btn" + (p.kind === "sealed" && copy ? "" : " btn-ink")} type="button" onClick=${() => setAdding("mine")}><${Icon} name="plus"/>${copies.some(c => !c.stock) ? "Add another" : "Add to collection"}</button>
           <button class="btn" type="button" onClick=${() => setAdding("shop")}>Add to shop stock</button>
           ${wanted ? html`<a class="btn" href="#/hunt">On your want list</a>`
             : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
@@ -72,6 +74,7 @@ export function CardScreen({id, item}) {
             <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any edition") + ", " + condName(c.cond)}</div>
               <div class="row-sub">${[c.print ? "Code on the card " + c.print : "", c.grading ? "At " + companyName(c.grading.co) + " since " + fmtDate(c.grading.sent) : c.stock ? "For sale in the shop" : c.place || "No place set", c.paid != null ? "paid " + money(c.paid) + " each" : "", c.grade && c.grade.cert ? "cert " + c.grade.cert : ""].filter(Boolean).join(" · ")}</div></span>
             <span class="row-end num">${money(copyValue(c, p) != null ? copyValue(c, p) * c.qty : null)}</span></button>`)}</div>` : null}
+        ${p.kind === "sealed" ? html`<${OpeningsOf} p=${p}/>` : null}
       </div>
     </div>
     ${others.length ? html`<div class="section-h"><h2>Other printings</h2><span class="hint">${plural(others.length, "printing")}</span></div>
