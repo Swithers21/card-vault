@@ -7,12 +7,12 @@ import unittest
 from test_next import site, sync_playwright
 from test_openings import GROUPS, PRODUCTS
 
-# two finished openings of Monster Mayhem: 3 packs ($14.15) and 2 of 24 packs from a box ($60); one still going
+# two finished openings of Monster Mayhem: 3 packs ($14.15) and 2 of 4 loose packs ($60); one still going
 BREAKS = [
     "{id: 'b1', pid: 350, name: 'Box', loose: false, packsIn: 3, opened: 3, paid: null, mode: 'packs', ed: '1st Edition', started: '2026-12-01T00:00:00Z', done: '2026-12-01T01:00:00Z',"
     " pulls: [{id: 'p1', pid: 301, ed: '1st Edition', qty: 1, pack: 1}, {id: 'p2', pid: 309, ed: '1st Edition', qty: 1, pack: 2}, {id: 'p3', pid: 304, ed: '1st Edition', qty: 1, pack: 2},"
     " {id: 'p4', pid: 308, ed: '1st Edition', qty: 1, pack: 3}]}",
-    "{id: 'b2', pid: 351, name: 'Packs', loose: true, packsIn: 2, opened: 2, paid: 6, mode: 'all', ed: '1st Edition', started: '2026-12-02T00:00:00Z', done: '2026-12-02T01:00:00Z',"
+    "{id: 'b2', pid: 351, name: 'Packs', loose: true, packsIn: 4, opened: 2, paid: 6, mode: 'all', ed: '1st Edition', started: '2026-12-02T00:00:00Z', done: '2026-12-02T01:00:00Z',"
     " pulls: [{id: 'q1', pid: 300, ed: '1st Edition', qty: 2, pack: 0}, {id: 'q2', pid: 320, ed: '1st Edition', qty: 1, pack: 0}]}",
     "{id: 'b3', pid: 350, name: 'Box', loose: false, packsIn: 24, opened: 10, paid: null, mode: 'all', ed: '1st Edition', started: '2026-12-04T00:00:00Z', done: null,"
     " pulls: [{id: 'r1', pid: 320, ed: '1st Edition', qty: 5, pack: 0}]}",
