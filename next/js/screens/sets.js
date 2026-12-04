@@ -6,7 +6,7 @@ import {db, useDb, put, remove} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts, ruleCards} from "../data.js";
 import {TEMPLATES, hasRules, rulesSummary, RulesEditor, RulesPreview, RulesSheet} from "./rules.js";
 import {back, go} from "../nav.js";
-import {arrange, moved, saveLayout, newPack, newGap, newCopy, newHold, newCenter, centerName, CenterPicker, fitOf, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, PackHold, FitSheet, HoldSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
+import {arrange, moved, saveLayout, copy, copied, pasted, newPack, newGap, newCopy, newHold, newCenter, centerName, CenterPicker, fitOf, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, PackHold, FitSheet, HoldSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
 const cheapest = p => { const pr = priceOf(p); return pr ? (pr.low != null && pr.low < pr.m ? pr.low : pr.m) : null; };
@@ -93,7 +93,9 @@ export function SetScreen({id}) {
   const [sheet, setSheet] = useState(null);          // "binder", "pack" (adding pack art), "fit" (cutting it to fit), "hold" (a stand-in's name)
   const [arranging, setArranging] = useState(false);
   const [picked, setPicked] = useState(null);        // the pocket being moved (its key)
-  const [placing, setPlacing] = useState(null);      // a new empty spot or pack art waiting for its pocket: {key, what, label}
+  const [placing, setPlacing] = useState(null);      // a new empty spot or pack art waiting for its pocket: {key, what, label};
+                                                     // or a copy being pasted, in each pocket tapped: {paste, what, n}
+  const [clip, setClip] = useState(copied);          // what's copied to paste (from this binder or another)
   const [zoomAt, setZoomAt] = useState(null);        // flipping: the card up close (its place among the pockets)
   const [undo, setUndo] = useState(null);
   const layout = list && list.layout;
@@ -113,16 +115,20 @@ export function SetScreen({id}) {
   const stop = () => { toast("Stopped tracking " + list.name, remove("lists", list.id)); go("sets"); };
   // arranging: drag a pocket where it goes, or tap it, then the pocket it goes in
   const keys = slots.map(x => x.key), keyOf = new Map(keys.map(k => [String(k), k]));
-  const commit = (next, labels) => { const u = saveLayout(list, next, undefined, labels); setUndo(() => u); };
+  const commit = (next, labels, fits) => { const u = saveLayout(list, next, undefined, labels, fits); setUndo(() => u); };
   const drop = (a, b) => { if (keyOf.has(a) && keyOf.has(b)) commit(moved(keys, keyOf.get(a), keyOf.get(b))); setPicked(null); };
   const tap = slot => {
     // (a new empty spot or pack art goes in the pocket tapped; what was there shifts along)
+    if (placing && placing.paste) { const c = pasted(list, keys, slot.key, placing.paste); commit(c.keys, c.labels, c.fits); setPlacing(Object.assign({}, placing, {n: placing.n + 1})); return; }
     if (placing) { const next = keys.slice(); next.splice(next.indexOf(slot.key), 0, placing.key); commit(next, placing.label != null ? {[placing.key]: placing.label} : null); setPlacing(null); return; }
     if (picked == null) { setPicked(slot.key); return; }
     if (picked !== slot.key) commit(moved(keys, picked, slot.key));
     setPicked(null);
   };
   const place = (key, what, label) => { setPicked(null); setSheet(null); setPlacing({key, what, label}); };
+  // copying a pack art (a stand-in, a field center), then pasting it in each pocket tapped
+  const paste = c => { if (!c) return; setPicked(null); setPlacing({paste: c, what: c.what, n: 0}); };
+  const copyPicked = () => { const c = copy(list, slots.find(x => x.key === picked)); setClip(c); paste(c); };
   // an extra copy: next to the one picked, then picked itself, to go where it's tapped
   const addCopy = () => {
     const slot = slots.find(x => x.key === picked);
@@ -189,10 +195,11 @@ export function SetScreen({id}) {
     ${sheet === "hold" && picked != null && String(picked).startsWith("hold:") ? html`<${HoldSheet} list=${list} slotKey=${picked} onClose=${() => { setSheet(null); setPicked(null); }}/>` : null}
     ${sheet === "fit" && picked != null && String(picked).startsWith("pack:") ? html`<${FitSheet} list=${list} slotKey=${picked} p=${prods.get(+String(picked).split(":")[1]) || null}
       onClose=${() => { setSheet(null); setPicked(null); }}/>` : null}
-    ${arranging && !sheet ? html`<${ArrangeBar} picked=${picked == null ? null : withProduct(slots.find(x => x.key === picked))} placing=${placing} onCancel=${() => setPlacing(null)}
+    ${arranging && !sheet ? html`<${ArrangeBar} picked=${picked == null ? null : withProduct(slots.find(x => x.key === picked))} placing=${placing} clip=${clip} onCancel=${() => setPlacing(null)}
+      onCopy=${copyPicked} onPaste=${() => paste(clip)}
       onAddPack=${() => setSheet("pack")} onAddCenter=${() => setSheet("center")} onAddGap=${() => place(newGap(), "empty spot")} onAdjust=${() => setSheet("fit")} onRename=${() => setSheet("hold")}
       onRemove=${() => { const u = saveLayout(list, keys, picked); setUndo(() => u); setPicked(null); }} onAddCopy=${addCopy} onLeaveOut=${() => { const slot = slots.find(x => x.key === picked); if (slot && slot.card) toast("Left out " + cleanName(slot.card.name), put("lists", Object.assign({}, list, {skip: (list.skip || []).concat(slot.card.id)}))); setPicked(null); }} onLeave=${() => setPicked(null)}
-      onUndo=${undo ? () => { undo(); setUndo(null); setPicked(null); } : null} onDone=${endArranging}/>` : null}`;
+      onUndo=${undo ? () => { undo(); setUndo(null); setPicked(null); if (placing && placing.paste) setPlacing(Object.assign({}, placing, {n: Math.max(0, placing.n - 1)})); } : null} onDone=${endArranging}/>` : null}`;
 }
 
 // "Every card in every rarity, plus 1 promo, 5 tokens and 1 field center card": what's counted besides the cards

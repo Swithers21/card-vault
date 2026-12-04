@@ -87,10 +87,12 @@ export function keepHidden(keys, old) {
   for (const k of keys) { out.push(k); if (after.has(k)) out.push(...after.get(k)); }
   return out;
 }
-export const saveLayout = (list, keys, without, labels) => {
-  // (without: a pocket taken out, gone from the order whether shown or not; labels: stand-ins' words to add)
+export const saveLayout = (list, keys, without, labels, fits) => {
+  // (without: a pocket taken out, gone from the order whether shown or not; labels: stand-ins' words to add; fits: pack
+  // arts' own cuts to add)
   const layout = keepHidden(keys.filter(k => k !== without), (list.layout || []).filter(k => k !== without)), fit = {}, words = {};
-  for (const k of Object.keys(list.fit || {})) if (layout.includes(k)) fit[k] = list.fit[k];   // (a pack art taken out: its cut too)
+  const cuts = Object.assign({}, list.fit || {}, fits || {});
+  for (const k of Object.keys(cuts)) if (layout.includes(k)) fit[k] = cuts[k];                  // (a pack art taken out: its cut too)
   const all = Object.assign({}, list.labels || {}, labels || {});
   for (const k of Object.keys(all)) if (layout.includes(k)) words[k] = all[k];                  // (a stand-in taken out: its words too)
   return put("lists", Object.assign({}, list, {layout, fit, labels: words}));
@@ -104,6 +106,29 @@ export const newGap = () => "gap:" + tag();
 export const newHold = () => "hold:" + tag();
 export const newCenter = id => "center:" + id + ":" + tag();
 export const newCopy = id => "copy:" + id + ":" + tag();
+
+// ---------- copying a pack art (or a stand-in for one, or a field center) to paste again: in this binder or another.
+// Kept until something else is copied, or the app is closed. ----------
+let clipboard = null;
+export const copied = () => clipboard;
+// (one cut for every pack art in the binder: a pack art pasted in is cut that way too)
+const oneCut = list => list.packSame !== false && !!list.packFit;
+// what's copied: {kind: "pack" | "hold" | "center", id, label, fit, what}. A pack art keeps how it's cut, a stand-in its words
+export function copy(list, slot) {
+  if (!slot || !(slot.pack || slot.hold || slot.center)) return clipboard;
+  clipboard = slot.pack ? {kind: "pack", id: slot.pack, fit: fitOf(list, slot.key) || null, what: "pack art"}
+    : slot.hold ? {kind: "hold", label: (list.labels || {})[slot.key] || "", what: "stand-in"}
+    : {kind: "center", id: slot.center, what: "field center"};
+  return clipboard;
+}
+// a copy pasted in the pocket `at` (what was there shifts along): {keys, key, labels, fits}, for saveLayout
+export function pasted(list, keys, at, clip) {
+  const key = clip.kind === "pack" ? newPack(clip.id) : clip.kind === "center" ? newCenter(clip.id) : newHold();
+  const out = keys.slice(), i = out.indexOf(at);
+  out.splice(i < 0 ? out.length : i, 0, key);
+  return {keys: out, key, labels: clip.kind === "hold" && clip.label ? {[key]: clip.label} : null,
+    fits: clip.kind === "pack" && clip.fit && !oneCut(list) ? {[key]: clip.fit} : null};
+}
 // which pockets are filled: a card's own pocket by your first copy (wherever its extra copies are), each extra copy by
 // one more, in binder order. owned: product id -> how many you have
 export function filled(slots, owned) {
@@ -239,7 +264,7 @@ export function BinderSheet({list, onClose, onArrange}) {
           <button type="button" class="chip" aria-pressed=${list.view === "flip"} onClick=${() => setView("flip")}>Flip like a binder</button></div></div>
       ${list.view === "flip" ? html`${swatches("binder", "Binder", BINDER_COLOURS, look.binder)}${swatches("page", "Pages", PAGE_COLOURS, look.page)}${swatches("sleeve", "Sleeves", SLEEVE_COLOURS, look.sleeve)}` : null}
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
-      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket.</p>
+      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket. Tap a pack art and Copy to paste it in more pockets.</p>
       ${(list.skip || []).length ? html`<button class="btn btn-quiet" type="button" onClick=${() => { toast("Put back " + plural(list.skip.length, "card"), put("lists", Object.assign({}, list, {skip: []}))); onClose(); }}>Put back ${plural(list.skip.length, "left-out card")}</button>` : null}
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
         <p class="hint">Every card in number order again, without the pack art and empty spots.</p>` : null}
@@ -329,7 +354,13 @@ export function CenterPicker({list, onPick, onClose}) {
 }
 
 // ---------- arranging: tap a pocket, then tap the pocket it goes in ----------
-export function ArrangeBar({picked, placing, onAddPack, onAddCenter, onAddGap, onAddCopy, onLeaveOut, onAdjust, onRename, onRemove, onLeave, onCancel, onUndo, onDone}) {
+export function ArrangeBar({picked, placing, clip, onAddPack, onAddCenter, onAddGap, onAddCopy, onCopy, onPaste, onLeaveOut, onAdjust, onRename, onRemove, onLeave, onCancel, onUndo, onDone}) {
+  // (pasting: each pocket tapped gets a copy, until you're done)
+  if (placing && placing.paste) return html`<div class="arrange-bar" role="status">
+    <span>${placing.n ? "Pasted " + (placing.n === 1 ? "one copy" : placing.n + " copies") + ". Tap another pocket to paste one more."
+      : "Copied the " + placing.what + ". Tap a pocket to paste it there."}</span>
+    <span class="arrange-actions">${placing.n && onUndo ? html`<button type="button" onClick=${onUndo}>Undo</button>` : null}
+      <button type="button" class="arrange-done" onClick=${onCancel}>Done pasting</button></span></div>`;
   if (placing) return html`<div class="arrange-bar" role="status">
     <span>Tap the pocket where the ${placing.what} goes.</span>
     <span class="arrange-actions"><button type="button" onClick=${onCancel}>Cancel</button></span></div>`;
@@ -337,19 +368,22 @@ export function ArrangeBar({picked, placing, onAddPack, onAddCenter, onAddGap, o
     <span>Moving ${pocketName(picked)}. Tap the pocket it goes in.</span>
     <span class="arrange-actions">${picked.pack ? html`<button type="button" onClick=${onAdjust}>Adjust</button>` : null}
       ${picked.hold ? html`<button type="button" onClick=${onRename}>Rename</button>` : null}
+      ${picked.pack || picked.hold || picked.center ? html`<button type="button" onClick=${onCopy}>Copy</button>` : null}
       ${picked.card ? html`<button type="button" onClick=${onAddCopy}>Add a copy</button>` : null}
       ${picked.card && !picked.copy ? html`<button type="button" onClick=${onLeaveOut}>Leave out</button>` : null}
       ${picked.pack || picked.hold || picked.center || picked.gap || picked.copy ? html`<button type="button" onClick=${onRemove}>Remove</button>` : null}
       <button type="button" onClick=${onLeave}>Leave it here</button></span></div>`;
-  return html`<${IdleBar} onAddPack=${onAddPack} onAddCenter=${onAddCenter} onAddGap=${onAddGap} onUndo=${onUndo} onDone=${onDone}/>`;
+  return html`<${IdleBar} clip=${clip} onPaste=${onPaste} onAddPack=${onAddPack} onAddCenter=${onAddCenter} onAddGap=${onAddGap} onUndo=${onUndo} onDone=${onDone}/>`;
 }
-// (what can be added, behind one button: the bar stays small on a phone, clear of the pockets)
-function IdleBar({onAddPack, onAddCenter, onAddGap, onUndo, onDone}) {
+// (what can be added, behind one button: the bar stays small on a phone, clear of the pockets. Something copied: pasted
+// from there too)
+function IdleBar({clip, onPaste, onAddPack, onAddCenter, onAddGap, onUndo, onDone}) {
   const [adding, setAdding] = useState(false);
   const pick = f => () => { setAdding(false); f(); };
   if (adding) return html`<div class="arrange-bar" role="status">
     <span>Add to the binder:</span>
-    <span class="arrange-actions"><button type="button" onClick=${pick(onAddPack)}>Pack art</button><button type="button" onClick=${pick(onAddCenter)}>Field center</button>
+    <span class="arrange-actions">${clip ? html`<button type="button" onClick=${pick(onPaste)}>Paste ${clip.what}</button>` : null}
+      <button type="button" onClick=${pick(onAddPack)}>Pack art</button><button type="button" onClick=${pick(onAddCenter)}>Field center</button>
       <button type="button" onClick=${pick(onAddGap)}>Empty spot</button><button type="button" onClick=${() => setAdding(false)}>Cancel</button></span></div>`;
   return html`<div class="arrange-bar" role="status">
     <span>Hold a card and drag it, or tap it then tap where it goes.</span>
