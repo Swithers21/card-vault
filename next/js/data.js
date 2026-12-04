@@ -107,6 +107,24 @@ export function copyValue(item, p) {
 export const setOf = p => p.goesWith || p.setName || "";
 export const setDateOf = p => (p.goesWith ? p.goesWithDate : p.setDate) || "";
 // in a set: cards by number (ones with no number after them, by name), sealed products by name
+// The rarities, the rarest first, as they turn up in real life: a 10000 Secret Rare is one of a kind, a Starlight Rare
+// one in a few boxes, a Common in every pack. One this list doesn't know goes with the ones it's like (a Secret, an
+// Ultra, a Super...), else just above Rare.
+export const RARITY_ORDER = ["10000 Secret Rare", "Starlight Rare", "Ghost Rare", "Quarter Century Secret Rare", "Ghost/Gold Rare", "Platinum Secret Rare",
+  "Prismatic Ultimate Rare", "Prismatic Collector's Rare", "Ultimate Rare", "Collector's Rare", "Secret Pharaoh’s Rare", "Emblazoned Secret Rare",
+  "Prismatic Secret Rare", "Gold Secret Rare", "Grand Master Rare", "Secret Rare", "Platinum Rare", "Premium Gold Rare", "Ultra Pharaoh’s Rare",
+  "Emblazoned Ultra Rare", "Duel Terminal Technology Ultra Rare", "Duel Terminal Ultra Parallel Rare", "Ultra Rare", "Gold Rare",
+  "Duel Terminal Super Parallel Rare", "Super Rare", "Parallel Rare", "Duel Terminal Rare Parallel Rare", "Duel Terminal Normal Parallel Rare",
+  "Mosaic Rare", "Shatterfoil Rare", "Starfoil Rare", "Rare", "Promo", "Duel Terminal Technology Common", "Common"];
+export function rarityRank(r) {
+  const i = RARITY_ORDER.indexOf(r || "");
+  if (i >= 0) return i;
+  if (!r) return RARITY_ORDER.length + 1;   // (no rarity: sealed product and the like, last)
+  for (const [word, like] of [["Starlight", "Starlight Rare"], ["Ghost", "Ghost Rare"], ["Quarter Century", "Quarter Century Secret Rare"],
+    ["Ultimate", "Ultimate Rare"], ["Collector", "Collector's Rare"], ["Secret", "Secret Rare"], ["Ultra", "Ultra Rare"], ["Super", "Super Rare"], ["Common", "Common"]])
+    if (r.includes(word)) return RARITY_ORDER.indexOf(like) + .5;
+  return RARITY_ORDER.indexOf("Rare") - .5;
+}
 export const inSet = (a, b) => (a.number ? 0 : 1) - (b.number ? 0 : 1) || String(a.number || "").localeCompare(String(b.number || ""), "en", {numeric: true}) ||
   cleanName(a.name).localeCompare(cleanName(b.name));
 // [{p, ...}] grouped by set, the newest set first: [{name, date, items}]

@@ -1,5 +1,5 @@
-"""Your cards in order: value, set, name, newest added, quantity or location (set and location under a heading each),
-turned round by tapping the order again, and remembered. Where a copy is kept: a drop-down of the places you've
+"""Your cards in order: value, set, name, newest added, quantity, location or rarity (the rarest first), each under
+headings that fold away (and stay folded), turned round by tapping the order again, and remembered. Where a copy is kept: a drop-down of the places you've
 written, with a new one written in when it's needed.
 Run: python -m unittest discover -s next/tests
 """
@@ -110,6 +110,52 @@ class CardsSort(unittest.TestCase):
         page.wait_for_function("document.querySelectorAll('.card-group').length === 2")
         self.assertEqual([g[0] for g in self.headings(page)], ["Binder B", "binder a"])
 
+    def test_rarity_and_every_order_under_headings(self):
+        page = self.open()
+        # value in price bands
+        self.assertEqual([(g[0], g[2]) for g in self.headings(page)], [("$50 to $100", ["a"]), ("$20 to $50", ["d"]), ("$1 to $5", ["c"]), ("Under $1", ["b", "e"])])
+        # rarity: the rarest first (a Quarter Century Secret Rare before a Secret Rare), the dearest first in each
+        self.sort(page, "Rarity")
+        self.assertEqual(page.inner_text("p.hint[aria-live]"), "Rarest first")
+        got = self.headings(page)
+        self.assertEqual([(g[0], g[1], g[2]) for g in got], [("Quarter Century Secret Rare", "1 card · $30.00", ["d"]), ("Secret Rare", "1 card · $60.00", ["a"]),
+                                                               ("Common", "9 cards · $7.20", ["c", "b", "e"])])
+        self.sort(page, "Rarity")
+        self.assertEqual([g[0] for g in self.headings(page)], ["Common", "Secret Rare", "Quarter Century Secret Rare"])
+        self.assertEqual(page.inner_text("p.hint[aria-live]"), "Most common first")
+        # name by letter, newest by month, quantity by how many
+        self.sort(page, "Name")
+        self.assertEqual([g[0] for g in self.headings(page)], ["C", "D", "M", "O"])
+        self.sort(page, "Newest added")
+        self.assertEqual([g[0] for g in self.headings(page)], ["November 2026"])
+        self.sort(page, "Quantity")
+        self.assertEqual([(g[0], g[2]) for g in self.headings(page)], [("4 or more copies", ["b"]), ("3 copies", ["e"]), ("2 copies", ["c"]), ("1 copy", ["a", "d"])])
+
+    def test_headings_fold_away(self):
+        page = self.open()
+        self.sort(page, "Rarity")
+        self.settled(page)
+        page.locator(".group-toggle", has_text="Common").click()
+        page.wait_for_function("document.querySelector('.group-toggle[aria-expanded=false]')")
+        got = page.evaluate("[...document.querySelectorAll('.card-group')].map(g => [g.querySelector('h2').innerText, g.querySelectorAll('.tile').length])")
+        self.assertEqual(got, [["Quarter Century Secret Rare", 1], ["Secret Rare", 1], ["Common", 0]])   # (its heading stays, with its count)
+        self.assertIn("9 cards", page.inner_text(".group-toggle[aria-expanded=false]"))
+        # stays folded (this order's heading only), after another order and back, and opened again
+        page.reload()
+        page.wait_for_selector(".group-toggle[aria-expanded=false]")
+        self.sort(page, "Value")
+        self.settled(page)
+        self.assertEqual(page.locator(".group-toggle[aria-expanded=false]").count(), 0)
+        self.sort(page, "Rarity")
+        page.wait_for_selector(".group-toggle[aria-expanded=false]")
+        page.locator(".group-toggle", has_text="Common").click()
+        page.wait_for_function("!document.querySelector('.group-toggle[aria-expanded=false]')")
+        # all at once, and back
+        page.locator(".order-line button", has_text="Fold all").click()
+        page.wait_for_function("document.querySelectorAll('.group-toggle[aria-expanded=false]').length === 3 && !document.querySelector('.card-group .tile')")
+        page.locator(".order-line button", has_text="Open all").click()
+        page.wait_for_function("document.querySelectorAll('.card-group .tile').length === 5")
+
     def test_the_orders_rules(self):
         page = self.open()
         got = page.evaluate("""async () => {
@@ -119,15 +165,22 @@ class CardsSort(unittest.TestCase):
           const list = [o('x', '', 1, 5, 'New', 'NEW-EN001'), o('y', 'Zed tin', 1, 1, 'New', 'NEW-EN002'), o('z', 'Binder', 1, 9, 'Old', 'OLD-EN001'),
                         o('w', 'Zed tin', 1, 7, 'Old', 'OLD-EN002'), {item: {id: 'v', place: 'Binder', qty: 1}, value: null, total: 0}];
           const ids = r => r.items ? r.items.map(x => x.item.id) : r.groups.map(g => [g.name, g.items.map(x => x.item.id)]);
+          const {rarityRank} = await import('./js/data.js');
+          const ranks = ['Common', 'Rare', 'Super Rare', 'Ultra Rare', 'Secret Rare', 'Quarter Century Secret Rare', 'Starlight Rare', '10000 Secret Rare', 'Ultimate Rare',
+            'Some New Secret Rare', 'Some New Shiny Rare', ''].sort((a, b) => rarityRank(a) - rarityRank(b));
           return {qty: ids(arrange(list.slice(0, 4), 'qty', false)), place: ids(arrange(list, 'place', false)), placeRev: ids(arrange(list, 'place', true)),
-                  set: ids(arrange(list, 'set', false))};
+                  set: ids(arrange(list, 'set', false)), ranks, keys: arrange(list.slice(0, 4), 'qty', false).groups.map(g => g.key)};
         }""")
-        self.assertEqual(got["qty"], ["z", "w", "x", "y"])                                     # (the same count: the dearer first)
+        self.assertEqual(got["qty"], [["1 copy", ["z", "w", "x", "y"]]])                        # (the same count: the dearer first)
+        self.assertEqual(got["keys"], ["qty|1 copy"])                                               # (a heading folded in one order, not in another)
         # no place goes last, even after places that come later than "No place set"; in a place, the newest set first;
         # a copy whose printing hasn't arrived yet waits at the end, under no heading
         self.assertEqual(got["place"], [["Binder", ["z"]], ["Zed tin", ["y", "w"]], ["No place set", ["x"]], ["", ["v"]]])
         self.assertEqual(got["placeRev"], [["Zed tin", ["y", "w"]], ["Binder", ["z"]], ["No place set", ["x"]], ["", ["v"]]])
         self.assertEqual(got["set"], [["New", ["x", "y"]], ["Old", ["z", "w"]], ["", ["v"]]])
+        # the rarest first; one it doesn't know with the ones it's like (a Secret by the Secrets), else just above Rare; none last
+        self.assertEqual(got["ranks"], ["10000 Secret Rare", "Starlight Rare", "Quarter Century Secret Rare", "Ultimate Rare", "Secret Rare", "Some New Secret Rare",
+                                        "Ultra Rare", "Super Rare", "Some New Shiny Rare", "Rare", "Common", ""])
 
     def add_sheet(self, page, text="CORI-EN002"):
         page.evaluate("location.hash = '#/add'")

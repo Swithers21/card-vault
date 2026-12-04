@@ -537,3 +537,11 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .new-set{align-items:start}
 .new-set .btn{min-height:40px;padding:8px 14px}
 .new-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:8px;background:var(--gain);color:var(--acrylic);font:700 .7rem/1.5 var(--sans);vertical-align:2px}
+/* the collection's headings fold away (screens/cards.js) */
+.order-line{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 16px}
+.order-line .hint{margin:0}
+.group-toggle{width:100%;padding:6px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.group-toggle svg{flex:none;width:18px;height:18px;color:var(--ink-3);transform:rotate(90deg);transition:transform .15s ease;align-self:center}
+.group-toggle[aria-expanded="false"] svg{transform:none}
+.group-toggle .hint{margin-left:auto}
+.group-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}

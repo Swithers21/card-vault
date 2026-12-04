@@ -84,9 +84,9 @@ class Sharp(unittest.TestCase):
         # for smaller again when it shrinks back
         page.evaluate("location.hash = '#/'")
         self.shown(page, ".cards .tile .sleeve img")
-        page.evaluate("document.querySelector('.cards').style.setProperty('--cols', '1')")
+        page.evaluate("document.querySelectorAll('.cards').forEach(g => g.style.setProperty('--cols', '1'))")   # (every grid: one under each heading)
         page.wait_for_function("[...document.querySelectorAll('.cards .tile .sleeve img')].every(i => i.src.endsWith('_in_1000x1000.jpg'))")
-        page.evaluate("document.querySelector('.cards').style.setProperty('--cols', '5')")
+        page.evaluate("document.querySelectorAll('.cards').forEach(g => g.style.setProperty('--cols', '5'))")
         page.wait_for_timeout(300)
         self.assertTrue(all(p.endswith("_in_1000x1000.jpg") for p in self.shown(page, ".cards .tile .sleeve img")))
 
