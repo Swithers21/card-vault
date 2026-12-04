@@ -1,6 +1,6 @@
 // Card Vault: the frame. Four tabs (your cards, master sets, the hunt, the shop) and the screens they open, by the
 // address after # (so the phone's back gesture works): #/cards, #/card/123, #/add, #/sets, #/set/abc, #/hunt, #/shop.
-import {html, render, useState, useEffect, Icon, Toasts} from "./ui.js";
+import {html, render, useState, useEffect, Icon, Toasts, plural} from "./ui.js";
 import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
 import {back} from "./nav.js";
@@ -10,7 +10,7 @@ import {CardsScreen} from "./screens/cards.js";
 import {AddScreen} from "./screens/add.js";
 import {CardScreen} from "./screens/card.js";
 import {SetsScreen, SetScreen, NewSetScreen} from "./screens/sets.js";
-import {HuntScreen} from "./screens/hunt.js";
+import {HuntScreen, useDeals} from "./screens/hunt.js";
 import {ShopScreen} from "./screens/shop.js";
 import {MarketScreen, SetMarketScreen} from "./screens/market.js";
 import {InsightsScreen} from "./screens/insights.js";
@@ -64,11 +64,13 @@ function App() {
   const r = useRoute();
   const store = useDb();
   const tab = TAB_OF[r.page] || "cards";
+  const deals = useDeals();   // (wants at your price: counted on the Hunt tab)
   if (!store.loaded) return html`<div class="boot"></div>`;
   return html`<div class="shell">
     <main class="screen" id="main"><${Screen} r=${r}/></main>
     <nav class="tabbar" aria-label="Sections">
-      ${TABS.map(([k, label]) => html`<a class="tab" href=${"#/" + k} aria-current=${tab === k ? "page" : null}><${Icon} name=${k}/>${label}</a>`)}
+      ${TABS.map(([k, label]) => html`<a class="tab" href=${"#/" + k} aria-current=${tab === k ? "page" : null}><${Icon} name=${k}/>${label}${k === "hunt" && deals.length
+        ? html`<span class="tab-badge" aria-label=${plural(deals.length, "want") + " at your price"}>${deals.length}</span>` : null}</a>`)}
     </nav>
     <${Toasts}/>
   </div>`;
