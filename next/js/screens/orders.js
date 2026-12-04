@@ -5,6 +5,7 @@
 // amount once an order). A line already brought in is never brought in twice, so an export that overlaps the last one
 // is fine. Cancelled and refunded orders stay out. Buyers' names and addresses aren't read.
 import {html, useState, Icon, money, plural, cleanName, toast, uid, round2, today, fmtDate} from "../ui.js";
+import {afterSelling} from "./listing.js";
 import {db, put, remove} from "../store.js";
 import {matchRows, products, condFactor, CONDITIONS} from "../data.js";
 
@@ -150,7 +151,7 @@ export function recordOrders(plan) {
   for (const [id, n] of changes) {
     const x = db.items.find(i => i.id === id);
     if (!x) continue;
-    if (x.qty - n > 0) keepNow.push(Object.assign({}, x, {qty: x.qty - n})); else goNow.push(id);
+    if (x.qty - n > 0) keepNow.push(afterSelling(x, n)); else goNow.push(id);
   }
   if (keepNow.length) undos.push(put("items", keepNow));
   if (goNow.length) undos.push(remove("items", goNow));

@@ -6,6 +6,7 @@ import {useProducts, priceOf, condName} from "../data.js";
 import {useOwned} from "./cards.js";
 import {OrdersSheet} from "./orders.js";
 import {SparesLink} from "./spares.js";
+import {ListSheet, unlisted, afterSelling} from "./listing.js";
 
 const CHANNELS = ["TCGplayer", "eBay", "In person", "Other"];
 const feeFor = (total, channel) => {
@@ -20,6 +21,8 @@ export function ShopScreen() {
   const stock = useOwned(x => x.stock);
   const [selling, setSelling] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [listing, setListing] = useState(false);
+  const toList = stock.reduce((t, o) => t + unlisted(o.item), 0);
   const stockValue = stock.reduce((t, o) => t + o.total, 0), stockCount = stock.reduce((t, o) => t + o.item.qty, 0);
   const months = useMemo(() => {
     const m = new Map();
@@ -40,10 +43,11 @@ export function ShopScreen() {
       <div class="fact"><b>${moneyBig(thisMonth ? thisMonth.sold : 0)}</b><span>Sold this month</span></div>
       <div class="fact"><b class=${thisMonth && thisMonth.profit < 0 ? "loss" : ""}>${moneyBig(thisMonth ? thisMonth.profit : 0)}</b><span>Profit this month</span></div>
     </div>
-    <div class="btn-row" style="margin:0 0 6px"><button class="btn" type="button" onClick=${() => setImporting(true)}>Bring in SortSwift orders</button>
+    <div class="btn-row" style="margin:0 0 6px">${stock.length ? html`<button class="btn" type="button" onClick=${() => setListing(true)}><${Icon} name="down"/>List your stock</button>` : null}
+      <button class="btn" type="button" onClick=${() => setImporting(true)}>Bring in SortSwift orders</button>
       ${store.sales.length ? html`<button class="btn btn-quiet" type="button" onClick=${exportSales}>Export sales</button>` : null}</div>
     <${SparesLink}/>
-    <section class="section-h"><h2>Stock</h2><span class="hint">Tap a card to sell it</span></section>
+    <section class="section-h"><h2>Stock</h2><span class="hint">${toList ? plural(toList, "card") + " not listed yet · " : ""}Tap a card to sell it</span></section>
     ${stock.length ? html`<${CardGrid} items=${stock.slice().sort((a, b) => (b.value ?? 0) - (a.value ?? 0))} keyOf=${o => o.item.id}
         renderItem=${o => html`<button type="button" class="tile" onClick=${() => setSelling(o)}><${Sleeve} p=${o.p} qty=${o.item.qty}/>
           <div class="tile-meta"><div class="tile-name">${o.p ? cleanName(o.p.name) : "…"}</div><div class="tile-sub">${o.item.cond} · ${o.p ? shortRarity(o.p.rarity) : ""}</div><div class="tile-price">${money(o.value)}</div></div></button>`}/>`
@@ -57,7 +61,8 @@ export function ShopScreen() {
         <span><div class="row-title">${monthName(m.k)}</div><div class="row-sub">${plural(m.n, "card")} sold for ${money(m.sold)}, ${money(m.fees)} fees, ${money(m.cost)} cost${m.noCost ? " (" + m.noCost + " with no price paid)" : ""}</div></span>
         <span class="row-end num"><span class=${m.profit >= 0 ? "gain" : "loss"}>${signed(m.profit)}</span></span></div>`)}</div>` : null}
     ${selling ? html`<${SellSheet} o=${selling} onClose=${() => setSelling(null)}/>` : null}
-    ${importing ? html`<${OrdersSheet} onClose=${() => setImporting(false)}/>` : null}`;
+    ${importing ? html`<${OrdersSheet} onClose=${() => setImporting(false)}/>` : null}
+    ${listing ? html`<${ListSheet} onClose=${() => setListing(false)}/>` : null}`;
 }
 
 // every sale as a spreadsheet file (for your records, or taxes)
@@ -92,7 +97,7 @@ function SellSheet({o, onClose}) {
     const sale = {id: uid(), date: today(), pid: item.pid, name: p ? cleanName(p.name) + (p.number ? " (" + p.number + ")" : "") : "", qty, price: round2(+price),
       fees: round2(fee), cost: item.paid, channel, order: order.trim(), ed: item.ed, cond: item.cond};
     const u1 = put("sales", sale);
-    const u2 = qty >= item.qty ? remove("items", item.id) : put("items", Object.assign({}, item, {qty: item.qty - qty}));
+    const u2 = qty >= item.qty ? remove("items", item.id) : put("items", afterSelling(item, qty));
     setSetting("lastChannel", channel);
     toast("Sold " + sale.name + " for " + money(total), () => { u2(); u1(); });
     onClose();
