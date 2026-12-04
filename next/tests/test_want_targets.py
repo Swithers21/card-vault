@@ -70,11 +70,11 @@ class WantTargets(unittest.TestCase):
         page.wait_for_function("window.cvn.store.db.wants.find(w => w.id === 'w2').target === 6.4")
         self.assertEqual(self.badge(page), "1")
         page.locator(".want-price", has_text="Your price $6.40").click()
-        page.fill(".sheet input", "8")
+        page.fill(".sheet input", "9")
         page.locator(".sheet .btn-ink", has_text="Save").click()
         page.wait_for_function("document.querySelectorAll('.deals .row').length === 2")
         self.assertEqual(self.badge(page), "2")
-        self.assertEqual(self.deals(page), ["Dragonmaid Sheou", "Orcustrated Babel"])     # (the biggest saving first: $0.50, then $0)
+        self.assertEqual(self.deals(page), ["Orcustrated Babel", "Dragonmaid Sheou"])     # (the biggest saving first: $1, then $0.50)
         # a price set where there was none
         page.locator(".want-price", has_text="Set your price").click()
         page.fill(".sheet input", "0.5")
@@ -90,7 +90,7 @@ class WantTargets(unittest.TestCase):
         page.wait_for_function("document.querySelectorAll('.deals .row').length === 2")
         # on the card's page
         page.evaluate("location.hash = '#/card/301'")
-        page.wait_for_selector("text=On your want list · $8.00")
+        page.wait_for_selector("text=On your want list · $9.00")
 
     def test_no_prices_no_section(self):
         page = self.open()
