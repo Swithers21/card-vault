@@ -9,7 +9,7 @@ import {back, go} from "../nav.js";
 import {AddSheet, PlacePicker, PrintCode, printCode} from "./add.js";
 import {PhotoSheet} from "./photo.js";
 import {ownPhoto} from "../photos.js";
-import {OpenButton, OpeningsOf} from "./opening.js";
+import {OpenButton, OpeningsOf, OpenOrSell} from "./opening.js";
 
 export function CardScreen({id, item}) {
   const db = useDb();
@@ -74,7 +74,7 @@ export function CardScreen({id, item}) {
             <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any edition") + ", " + condName(c.cond)}</div>
               <div class="row-sub">${[c.print ? "Code on the card " + c.print : "", c.grading ? "At " + companyName(c.grading.co) + " since " + fmtDate(c.grading.sent) : c.stock ? "For sale in the shop" : c.place || "No place set", c.paid != null ? "paid " + money(c.paid) + " each" : "", c.grade && c.grade.cert ? "cert " + c.grade.cert : ""].filter(Boolean).join(" · ")}</div></span>
             <span class="row-end num">${money(copyValue(c, p) != null ? copyValue(c, p) * c.qty : null)}</span></button>`)}</div>` : null}
-        ${p.kind === "sealed" ? html`<${OpeningsOf} p=${p}/>` : null}
+        ${p.kind === "sealed" ? html`<${OpenOrSell} p=${p}/><${OpeningsOf} p=${p}/>` : null}
       </div>
     </div>
     ${others.length ? html`<div class="section-h"><h2>Other printings</h2><span class="hint">${plural(others.length, "printing")}</span></div>
