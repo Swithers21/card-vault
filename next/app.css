@@ -528,3 +528,7 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .want-price{display:block;margin-top:3px;font-size:.88rem;text-align:left}
 .tab{position:relative}
 .tab-badge{position:absolute;top:6px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--gain);color:var(--acrylic);font:700 .72rem/18px var(--sans);text-align:center}
+/* open or sell sealed (screens/opening.js) */
+.open-sell{margin:0 0 10px;line-height:1.45}
+.open-sell-facts{grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 10px}
+.set-pulls{margin:10px 0 0}

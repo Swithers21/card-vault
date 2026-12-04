@@ -311,3 +311,45 @@ export function OpeningsOf({p}) {
       <span><div class="row-title">${fmtDate(b.started)}</div><div class="row-sub">${b.done ? plural(s.cards, "card") + " pulled" : "Still opening: tap to carry on"}</div></span>
       <span class="row-end num">${money(s.value)}</span></a>`; })}</div>`;
 }
+
+// ---------- open or sell sealed: what your finished openings of a set have pulled, a pack (at today's prices) ----------
+// {packs, value, perPack, openings} from these openings; null: none
+export function setPulls(breaks, prods) {
+  let packs = 0, value = 0;
+  for (const b of breaks) { packs += Math.min(b.opened, b.packsIn); value += pulledValue(b, prods).value; }
+  return packs ? {packs, value: round2(value), perPack: value / packs, openings: breaks.length} : null;
+}
+// your finished openings of a set (its index): {s: setPulls, ...} or null, with the products they need
+function useSetPulls(set) {
+  const store = useDb();
+  const done = store.breaks.filter(b => b.done);
+  const prods = useProducts([...new Set(done.flatMap(productsOf))]);
+  const mine = done.filter(b => { const x = prods.get(b.pid); return x && x.set === set; });
+  return mine.length ? {s: setPulls(mine, prods), mine} : null;
+}
+// on a sealed product's page: opening it, going by what this set has pulled for you, against selling it sealed
+export function OpenOrSell({p}) {
+  const store = useDb();
+  const got = useSetPulls(p.set);
+  const [inside, setInside] = useState(null);
+  useEffect(() => { let live = true; whatsInside(p).then(x => live && setInside(x)); return () => { live = false; }; }, [p.id]);
+  if (!got || !got.s || !inside) return null;
+  const {s, mine} = got, pr = priceOf(p), sealed = pr && pr.m != null ? pr.m : null;
+  const last = mine.filter(b => b.pid === p.id && !b.loose).sort((a, b) => String(b.started).localeCompare(String(a.started)))[0];
+  const packs = loose(inside.kind) ? 1 : inside.kind === "case" ? null : (last && last.packsIn) || (store.settings.packsIn || {})[p.id] || (inside.kind === "box" ? 24 : null);
+  const opened = packs ? round2(s.perPack * packs) : null, diff = opened != null && sealed != null ? round2(opened - sealed) : null;
+  return html`<div class="section-h"><h2>Open or sell?</h2></div>
+    <p class="open-sell">Opened, a pack of this set has pulled <b>${money(s.perPack)}</b> for you, at today's prices: ${plural(s.packs, "pack")} from ${plural(s.openings, "opening")}.</p>
+    ${opened != null && sealed != null ? html`<div class="facts open-sell-facts">
+        <div class="fact"><b>${money(opened)}</b><span>Opened${packs > 1 ? ", " + packs + " packs" : ""}</span></div>
+        <div class="fact"><b>${money(sealed)}</b><span>Sealed</span></div></div>
+      <p class="open-sell"><b class=${diff > 0 ? "gain" : ""}>${diff > 0 ? "Opening it has come out " + money(diff) + " ahead" : diff < 0 ? "Selling it sealed comes out " + money(-diff) + " ahead" : "About even either way"}</b>.</p>` : null}
+    <p class="hint">Prices only: fees, and the work of selling singles, aren't counted. The more packs you put in, the better the guess.</p>`;
+}
+// on a set's market page: what a pack has pulled for you, against the pack's price
+export function SetPullsNote({set, pack}) {
+  const got = useSetPulls(set);
+  if (!got || !got.s) return null;
+  const pr = pack ? priceOf(pack) : null;
+  return html`<p class="hint set-pulls">Your openings: <b>${money(got.s.perPack)}</b> a pack pulled (${plural(got.s.packs, "pack")}, at today's prices)${pr && pr.m != null ? ", against " + money(pr.m) + " for a pack" : ""}.</p>`;
+}

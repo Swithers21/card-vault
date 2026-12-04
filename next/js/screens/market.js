@@ -5,6 +5,7 @@ import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, signe
 import {useDb} from "../store.js";
 import {market, setMarket, products, useProducts, topPriceOf, useDataInfo} from "../data.js";
 import {back} from "../nav.js";
+import {SetPullsNote} from "./opening.js";
 
 const BOXES_PER_CASE = 12;   // (a Yu-Gi-Oh! booster case: 12 boxes of 24 packs)
 const WHAT = {pack: "Booster pack", sleeved: "Sleeved booster pack", box: "Booster box", case: "Case", other: ""};
@@ -77,7 +78,8 @@ export function SetMarketScreen({id}) {
           <div class="pack-name">Case</div><div class="pack-tag">${BOXES_PER_CASE} booster boxes</div>
           <div class="pack-price num">${money(boxPr.m * BOXES_PER_CASE)}</div>
           <div class="hint">TCGplayer doesn't list a case of this set: ${BOXES_PER_CASE} boxes at ${money(boxPr.m)}.</div></div>` : null}
-      </div>` : null}
+      </div>
+      <${SetPullsNote} set=${set.i} pack=${got.sealed.find(p => p.sealedKind === "pack")}/>` : null}
     <section class="section-h"><h2>Top ${got.chase.length} chase cards</h2><span class="hint">${got.chase.length ? moneyBig(topTotal) + " together" : ""}</span></section>
     ${got.chase.length ? html`<p class="hint" style="margin:-6px 0 10px">Each card's market price, and how far it moved this week.</p>` : null}
     <ol class="chase">${got.chase.map((p, n) => { const pr = topPriceOf(p), c = pr && pr.d7 != null ? pr.m - pr.d7 : null; return html`<li key=${p.id}>
