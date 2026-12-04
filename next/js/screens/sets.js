@@ -17,6 +17,32 @@ const isPromo = p => !p.tag && /-(?:EN)?(?:SP|SE|DE|AE)\d+$/i.test(p.number || "
 const extrasOf = all => ({promos: all.filter(isPromo).length, tokens: all.filter(p => p.tag === "token").length, centers: all.filter(p => p.tag === "center").length});
 
 // a checklist's printings: [products] (a master set's also says what else the set has: .extras {promos, tokens, centers})
+export async function checklistOf(list) {
+  let out = [], extras = null;
+  if (list.kind === "set") {
+    const s = (await allSets()).find(x => x.id === list.setId);
+    const all = s ? (await setCards(s.i)).filter(p => p.kind !== "sealed") : [];
+    extras = extrasOf(all);
+    // (tokens and field centers, unless they're turned off; field centers are on unless said otherwise)
+    out = all.filter(p => p.tag === "token" ? !!list.tokens : p.tag === "center" ? list.centers !== false : true);
+    if (list.extra && list.extra.length) {
+      const seen = new Set(all.map(p => p.id));
+      out = out.concat((await products(list.extra)).filter(p => p && !seen.has(p.id) && seen.add(p.id)));
+    }
+  } else {
+    // (what the rules find, oldest set first; then cards added one at a time, by name)
+    const ruled = hasRules(list.rules) ? (await ruleCards(list.rules)).items : [];
+    const every = list.every && list.every.length ? await named(list.every) : [];
+    const one = list.pids && list.pids.length ? (await products(list.pids)).filter(Boolean) : [];
+    const seen = new Set(ruled.map(p => p.id));
+    out = ruled.concat(every.concat(one).filter(p => !seen.has(p.id) && seen.add(p.id))
+      .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)) || a.set - b.set || String(a.number).localeCompare(String(b.number))));
+  }
+  const skip = new Set(list.skip || []);
+  out = out.filter(p => !skip.has(p.id));
+  if (extras) out.extras = extras;
+  return out;
+}
 export function useChecklist(list) {
   const [cards, setCards_] = useState(null);
   const info = useDataInfo();
@@ -24,32 +50,7 @@ export function useChecklist(list) {
   useEffect(() => {
     if (!list || !info.ready) return;
     let live = true;
-    (async () => {
-      let out = [], extras = null;
-      if (list.kind === "set") {
-        const s = (await allSets()).find(x => x.id === list.setId);
-        const all = s ? (await setCards(s.i)).filter(p => p.kind !== "sealed") : [];
-        extras = extrasOf(all);
-        // (tokens and field centers, unless they're turned off; field centers are on unless said otherwise)
-        out = all.filter(p => p.tag === "token" ? !!list.tokens : p.tag === "center" ? list.centers !== false : true);
-        if (list.extra && list.extra.length) {
-          const seen = new Set(all.map(p => p.id));
-          out = out.concat((await products(list.extra)).filter(p => p && !seen.has(p.id) && seen.add(p.id)));
-        }
-      } else {
-        // (what the rules find, oldest set first; then cards added one at a time, by name)
-        const ruled = hasRules(list.rules) ? (await ruleCards(list.rules)).items : [];
-        const every = list.every && list.every.length ? await named(list.every) : [];
-        const one = list.pids && list.pids.length ? (await products(list.pids)).filter(Boolean) : [];
-        const seen = new Set(ruled.map(p => p.id));
-        out = ruled.concat(every.concat(one).filter(p => !seen.has(p.id) && seen.add(p.id))
-          .sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)) || a.set - b.set || String(a.number).localeCompare(String(b.number))));
-      }
-      const skip = new Set(list.skip || []);
-      out = out.filter(p => !skip.has(p.id));
-      if (extras) out.extras = extras;
-      if (live) setCards_(out);
-    })();
+    checklistOf(list).then(out => { if (live) setCards_(out); });
     return () => { live = false; };
   }, [key, info.ready]);
   return cards;

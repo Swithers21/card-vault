@@ -116,10 +116,11 @@ export function remove(store, ids) {
 }
 function writeMeta(k, v) { if (!idb) return; try { idb.transaction("meta", "readwrite").objectStore("meta").put({k, v}); } catch (e) { /* (saving off) */ } }
 export function setSetting(k, v) {
-  db.settings = Object.assign({}, db.settings, {[k]: v}, k === "fees" ? {feesMod: Date.now()} : {});
+  const shared = SHARED.includes(k);
+  db.settings = Object.assign({}, db.settings, {[k]: v}, shared ? {[k + "Mod"]: Date.now()} : {});
   writeMeta("settings", db.settings);
   changed();
-  if (k === "fees") edits.forEach(f => f());
+  if (shared) edits.forEach(f => f());
 }
 // the collection's value each day it was opened (for the line under the total)
 export function noteWorth(day, value) {
@@ -143,10 +144,22 @@ export function takeIn(store, recs) {
   write(store, recs);
   changed();
 }
-export const sharedSettings = () => ({fees: db.settings.fees, feesMod: db.settings.feesMod || 0});
+// settings both devices share, each with when it last changed (the newer one wins): the shop's fees, and how many copies
+// of a card you keep (screens/spares.js)
+const SHARED = ["fees", "keep"];
+export const sharedSettings = () => {
+  const o = {};
+  for (const k of SHARED) { o[k] = db.settings[k]; o[k + "Mod"] = db.settings[k + "Mod"] || 0; }
+  return o;
+};
 export function takeInSettings(s) {
-  if (s && s.fees && (s.feesMod || 0) > (db.settings.feesMod || 0)) { db.settings = Object.assign({}, db.settings, {fees: s.fees, feesMod: s.feesMod}); writeMeta("settings", db.settings); changed(); }
+  if (!s) return;
+  let next = null;
+  for (const k of SHARED) if (s[k] && (s[k + "Mod"] || 0) > (db.settings[k + "Mod"] || 0)) next = Object.assign(next || Object.assign({}, db.settings), {[k]: s[k], [k + "Mod"]: s[k + "Mod"]});
+  if (next) { db.settings = next; writeMeta("settings", db.settings); changed(); }
 }
+// (changed here since that copy of them: they need sending)
+export const newerHere = s => SHARED.some(k => (db.settings[k + "Mod"] || 0) > ((s || {})[k + "Mod"] || 0));
 // (something changed here: sync.js listens, to send it along)
 const edits = new Set();
 export const onEdit = f => { edits.add(f); return () => edits.delete(f); };

@@ -26,6 +26,11 @@ PRODUCTS = [
 TWIN = build_data.TWIN
 
 
+PIXEL = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000002000000030802000000368849d60000001449"
+    "444154785e633cb1258a81818189010ca0140023a401dc3c6a048a0000000049454e44ae426082")   # (a tiny picture, standing in for a card's photo)
+
+
 class EuropeanData(unittest.TestCase):
     def test_twins(self):
         cat, pr = build_data.build(tcg_data(PRODUCTS, GROUPS))
@@ -64,7 +69,11 @@ class European(unittest.TestCase):
 
         def cdn(route):
             self.asked.append(route.request.url)
-            route.fulfill(status=404, body="")
+            # (the North American card's photo is there; nothing else is)
+            if "/22523_" in route.request.url:
+                route.fulfill(status=200, content_type="image/png", body=PIXEL)
+            else:
+                route.fulfill(status=404, body="")
         ctx.route("https://tcgplayer-cdn.tcgplayer.com/**", cdn)
         ctx.route("**/card-images/*.jpg", lambda r: r.fulfill(status=404, body=""))
         page = ctx.new_page()
@@ -111,7 +120,9 @@ class European(unittest.TestCase):
         note = page.locator(".twin-note")
         self.assertIn("European print", note.inner_text())
         self.assertEqual(note.get_by_role("link").get_attribute("href"), "#/card/22523")
-        self.assertIn("Similar photo", page.inner_text(".slab"))
+        # (shown with the North American card's photo, marked as a similar one)
+        page.wait_for_function("document.querySelector('.slab').innerText.includes('Similar photo')", timeout=10000)
+        self.assertIn("/22523_", page.get_attribute(".slab .sleeve img", "src"))
 
     def test_a_set_of_its_own(self):
         # (to master-set like any: its cards in number order)

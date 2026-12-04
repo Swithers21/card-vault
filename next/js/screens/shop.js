@@ -5,6 +5,7 @@ import {db, useDb, put, remove, setSetting} from "../store.js";
 import {useProducts, priceOf, condName} from "../data.js";
 import {useOwned} from "./cards.js";
 import {OrdersSheet} from "./orders.js";
+import {SparesLink} from "./spares.js";
 
 const CHANNELS = ["TCGplayer", "eBay", "In person", "Other"];
 const feeFor = (total, channel) => {
@@ -41,6 +42,7 @@ export function ShopScreen() {
     </div>
     <div class="btn-row" style="margin:0 0 6px"><button class="btn" type="button" onClick=${() => setImporting(true)}>Bring in SortSwift orders</button>
       ${store.sales.length ? html`<button class="btn btn-quiet" type="button" onClick=${exportSales}>Export sales</button>` : null}</div>
+    <${SparesLink}/>
     <section class="section-h"><h2>Stock</h2><span class="hint">Tap a card to sell it</span></section>
     ${stock.length ? html`<${CardGrid} items=${stock.slice().sort((a, b) => (b.value ?? 0) - (a.value ?? 0))} keyOf=${o => o.item.id}
         renderItem=${o => html`<button type="button" class="tile" onClick=${() => setSelling(o)}><${Sleeve} p=${o.p} qty=${o.item.qty}/>
