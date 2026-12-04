@@ -2,7 +2,7 @@
 // field center cards, laid out as binder pages of nine pockets; and checklists of your own (every chibi card, say).
 // What's missing is faded, with its price.
 import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, plural, cleanName, labelOf, codeIn, toast, uid, fmtDate} from "../ui.js";
-import {db, useDb, put, remove} from "../store.js";
+import {db, useDb, put, remove, setSetting} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts, ruleCards} from "../data.js";
 import {TEMPLATES, hasRules, rulesSummary, RulesEditor, RulesPreview, RulesSheet} from "./rules.js";
 import {back, go} from "../nav.js";
@@ -61,10 +61,51 @@ export function progressOf(cards, owned) {
   return {have, total: cards.length, toGo};
 }
 
+// ---------- new sets: the ones TCGplayer has added since you last looked (shared between your devices) ----------
+// setsSeen: {upTo: the newest set's number when you first looked, seen: [newer ones you've looked at since]}
+export const newSets = (all, seen) => !seen ? [] : all.filter(s => s.id > seen.upTo && !(seen.seen || []).includes(s.id))
+  .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.id - a.id);
+export function useNewSets() {
+  const store = useDb();
+  const info = useDataInfo();
+  const [all, setAll] = useState([]);
+  useEffect(() => { allSets().then(setAll); }, [info.ready]);
+  // (the first time: every set there is counts as seen)
+  useEffect(() => { if (all.length && !store.settings.setsSeen) setSetting("setsSeen", {upTo: Math.max(...all.map(s => s.id)), seen: []}); }, [all.length]);
+  return newSets(all, store.settings.setsSeen);
+}
+const seeSets = (ids, all) => {
+  const was = db.settings.setsSeen || {upTo: 0, seen: []};
+  setSetting("setsSeen", all ? {upTo: Math.max(was.upTo, ...ids), seen: []} : Object.assign({}, was, {seen: [...new Set((was.seen || []).concat(ids))]}));
+};
+// a master set of a set (or the one you have already)
+export function startMasterSet(s) {
+  const have = db.lists.find(l => l.kind === "set" && l.setId === s.id);
+  if (have) { go("set/" + have.id); return; }
+  const id = uid();
+  put("lists", {id, kind: "set", setId: s.id, code: s.code, name: s.name, tokens: true, centers: true, extra: [], skip: [], added: new Date().toISOString()});
+  go("set/" + id);
+}
+function NewSets() {
+  const fresh = useNewSets();
+  if (!fresh.length) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  return html`<section class="new-sets" aria-label="New sets">
+    <div class="section-h" style="margin-top:0"><h2>${fresh.length === 1 ? "A new set" : "New sets"}</h2>${fresh.length > 1
+      ? html`<button class="link" type="button" onClick=${() => seeSets(fresh.map(s => s.id), true)}>Dismiss all</button>` : null}</div>
+    <div class="rows">${fresh.slice(0, 6).map(s => html`<div class="row new-set" key=${s.id}>
+      <span class="code">${s.code || "New"}</span>
+      <span><div class="row-title">${s.name}</div><div class="row-sub">${[s.date ? (s.date.slice(0, 10) > today ? "Comes out " : "Out ") + fmtDate(s.date) : "", s.cards ? plural(s.cards, "printing") + " so far" : "No cards listed yet"].filter(Boolean).join(" · ")}</div>
+        <div class="btn-row" style="margin:8px 0 0"><button class="btn btn-ink" type="button" onClick=${() => { seeSets([s.id]); startMasterSet(s); }}><${Icon} name="binder"/>Start its master set</button>
+          <a class="btn btn-quiet" href=${"#/market/" + s.id} onClick=${() => seeSets([s.id])}>Its market</a>
+          <button class="btn btn-quiet" type="button" onClick=${() => seeSets([s.id])}>Dismiss</button></div></span></div>`)}</div></section>`;
+}
+
 export function SetsScreen() {
   const store = useDb();
   const lists = store.lists.slice().sort((a, b) => String(b.added).localeCompare(String(a.added)));
   return html`<header class="top"><h1>Master sets</h1><a class="icon-btn" href="#/new-set/set" aria-label="Start a master set"><${Icon} name="plus"/></a></header>
+    <${NewSets}/>
     ${lists.length ? html`<div class="rows">${lists.map(l => html`<${ListRow} key=${l.id} list=${l}/>`)}</div>
       <div class="btn-row"><a class="btn" href="#/new-set/set"><${Icon} name="binder"/>Start a master set</a><a class="btn btn-quiet" href="#/new-set/custom"><${Icon} name="list"/>Make a checklist</a></div>`
     : html`<div class="empty"><h2>Your master sets</h2><p>Pick a set and Card Vault lays out every card in every rarity as binder pages, with what you still need and what it costs. Or make a checklist of your own, like every chibi card.</p>
@@ -241,13 +282,7 @@ export function NewSetScreen({kind}) {
   const t = find.trim().toLowerCase();
   const tracked = new Set(db.lists.filter(l => l.kind === "set").map(l => l.setId));
   const shown = all.filter(s => s.cards > 0 && (!t || s.name.toLowerCase().includes(t) || String(s.code).toLowerCase().startsWith(t))).slice(0, 80);
-  const start = s => {
-    const have = db.lists.find(l => l.kind === "set" && l.setId === s.id);
-    if (have) { go("set/" + have.id); return; }
-    const id = uid();
-    put("lists", {id, kind: "set", setId: s.id, code: s.code, name: s.name, tokens: true, centers: true, extra: [], skip: [], added: new Date().toISOString()});
-    go("set/" + id);
-  };
+  const start = s => { if (db.settings.setsSeen && s.id > db.settings.setsSeen.upTo) seeSets([s.id]); startMasterSet(s); };
   return html`${head}
     <div class="search" style="margin:4px 0 16px"><${Icon} name="search"/><input class="input" type="search" placeholder="Set name or code, like CORI" value=${find} onInput=${e => setFind(e.target.value)} autofocus aria-label="Find a set"/></div>
     <div class="rows">${shown.map(s => html`<button type="button" class="row" key=${s.id} onClick=${() => start(s)}>

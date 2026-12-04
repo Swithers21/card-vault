@@ -6,6 +6,7 @@ import {useDb} from "../store.js";
 import {market, setMarket, products, useProducts, topPriceOf, useDataInfo} from "../data.js";
 import {back} from "../nav.js";
 import {SetPullsNote} from "./opening.js";
+import {useNewSets} from "./sets.js";
 
 const BOXES_PER_CASE = 12;   // (a Yu-Gi-Oh! booster case: 12 boxes of 24 packs)
 const WHAT = {pack: "Booster pack", sleeved: "Sleeved booster pack", box: "Booster box", case: "Case", other: ""};
@@ -29,6 +30,7 @@ export function MarketScreen() {
   const t = find.trim().toLowerCase();
   const shown = all.filter(s => (only === "all" || s.box) && (!t || s.name.toLowerCase().includes(t) || String(s.code).toLowerCase().startsWith(t))).slice(0, t ? 120 : 60);
   const tops = useProducts(shown.map(s => s.top && s.top.id).filter(Boolean));
+  const fresh = new Set(useNewSets().map(s => s.id));
   return html`<header class="top"><h1>Market</h1></header>
     <div class="search" style="margin:4px 0 12px"><${Icon} name="search"/><input class="input" type="search" placeholder="Set name or code, like CORI" value=${find} onInput=${e => setFind(e.target.value)} aria-label="Find a set"/></div>
     <div class="seg" role="group" aria-label="Which sets" style="margin:0 0 16px">
@@ -37,7 +39,7 @@ export function MarketScreen() {
     ${!all.length ? html`<p class="hint">${info.error ? "The market couldn't load: " + info.error + "." : "Loading the market…"}</p>` : null}
     <div class="rows">${shown.map(s => { const tp = s.top && tops.get(s.top.id); return html`<a class="row market-row" key=${s.id} href=${"#/market/" + s.id}>
       <span class="code">${s.code || "—"}</span>
-      <span><div class="row-title">${s.name}</div>
+      <span><div class="row-title">${s.name}${fresh.has(s.id) ? html` <span class="new-tag">New</span>` : null}</div>
         <div class="row-sub">${[s.date ? fmtDate(s.date) : "", s.box && s.box.m != null ? "Box " + money(s.box.m) : "", s.pack && s.pack.m != null ? "Pack " + money(s.pack.m) : ""].filter(Boolean).join(" · ")}</div></span>
       <span class="market-top">${tp ? html`<${Sleeve} p=${tp}/>` : null}<span class="num">${s.top ? money(s.top.m) : ""}</span></span></a>`; })}</div>
     ${all.length && !shown.length ? html`<p class="hint">No set matches “${find}”.</p>` : null}`;

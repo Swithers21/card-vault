@@ -532,3 +532,8 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .open-sell{margin:0 0 10px;line-height:1.45}
 .open-sell-facts{grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 10px}
 .set-pulls{margin:10px 0 0}
+/* new sets (screens/sets.js) */
+.new-sets{margin:0 0 18px}
+.new-set{align-items:start}
+.new-set .btn{min-height:40px;padding:8px 14px}
+.new-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:8px;background:var(--gain);color:var(--acrylic);font:700 .7rem/1.5 var(--sans);vertical-align:2px}
