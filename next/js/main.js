@@ -1,6 +1,6 @@
-// Card Vault: the frame. Four tabs (your cards, master sets, the hunt, the shop) and the screens they open, by the
+// Card Vault: the frame. Six tabs (your cards, master sets, decks, the market, the hunt, the shop) and the screens they open, by the
 // address after # (so the phone's back gesture works): #/cards, #/card/123, #/add, #/sets, #/set/abc, #/hunt, #/shop.
-import {html, render, useState, useEffect, Icon, Toasts, plural} from "./ui.js";
+import {html, render, useState, useEffect, useRef, Icon, Toasts, plural} from "./ui.js";
 import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
 import {back} from "./nav.js";
@@ -17,17 +17,18 @@ import {InsightsScreen} from "./screens/insights.js";
 import {ScansScreen} from "./screens/scans.js";
 import {OpeningScreen} from "./screens/opening.js";
 import {SparesScreen} from "./screens/spares.js";
+import {DecksScreen, DeckScreen} from "./screens/decks.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
 
-const TABS = [["cards", "Cards"], ["sets", "Sets"], ["market", "Market"], ["hunt", "Hunt"], ["shop", "Shop"]];
+const TABS = [["cards", "Cards"], ["sets", "Sets"], ["decks", "Decks"], ["market", "Market"], ["hunt", "Hunt"], ["shop", "Shop"]];
 const parse = () => {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const [page, a, b] = (path || "cards").split("/").map(decodeURIComponent);
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -37,7 +38,13 @@ function useRoute() {
     return () => removeEventListener("hashchange", f);
   }, []);
   // (a new screen starts at its top; going back returns to where you were, which the browser does itself)
-  useEffect(() => { if (r.page !== "cards" && r.page !== "sets") window.scrollTo(0, 0); }, [r.page, r.a]);
+  // (and back from a deck to the list of decks: where you were in it)
+  const prev = useRef(r.page);
+  useEffect(() => {
+    const from = prev.current;
+    prev.current = r.page;
+    if (r.page !== "cards" && r.page !== "sets" && !(r.page === "decks" && from === "deck")) window.scrollTo(0, 0);
+  }, [r.page, r.a]);
   return r;
 }
 
@@ -56,6 +63,8 @@ function Screen({r}) {
     case "insights": return html`<${InsightsScreen} view=${r.a}/>`;
     case "open": return html`<${OpeningScreen} id=${r.a}/>`;
     case "spares": return html`<${SparesScreen}/>`;
+    case "decks": return html`<${DecksScreen} view=${r.a}/>`;
+    case "deck": return html`<${DeckScreen} id=${r.a}/>`;
     default: return html`<${CardsScreen}/>`;
   }
 }

@@ -78,7 +78,7 @@ a{color:inherit}
   padding:calc(env(safe-area-inset-top) + 10px) 0 10px;min-height:56px}
 .top h1{margin:0;font:700 1.9rem/1 var(--cond);letter-spacing:-.005em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top .back{margin-left:-8px}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(6,1fr);
   background:var(--case);border-top:1px solid var(--hair);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--tab-h);border:0;background:none;
   color:var(--ink-3);font:600 .74rem/1 var(--sans);text-decoration:none}
@@ -545,3 +545,38 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .group-toggle[aria-expanded="false"] svg{transform:none}
 .group-toggle .hint{margin-left:auto}
 .group-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
+
+/* ---------- decks: every format's tournament decks, against your cards ---------- */
+.deck-views{margin:2px 0 12px}
+.deck-tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center;margin:0 0 6px}
+.format-pick{display:inline-flex;align-items:center;gap:6px;max-width:42vw;color:var(--ink);border-color:var(--ink)}
+.format-pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.format-pick svg{width:16px;height:16px;flex:none}
+.deck-count{margin-top:18px}
+.deck-count .hint{white-space:normal;text-align:right}
+.deck-row{grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.deck-row-text{display:grid;gap:3px;min-width:0}
+.deck-row-text .row-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-row .bar{height:6px;margin-top:5px}
+.deck-n{font:700 1.15rem/1.1 var(--cond);font-variant-numeric:tabular-nums}
+.deck-cost{max-width:9.5rem;white-space:normal;line-height:1.25}
+.deck-ready{color:var(--gain);font-weight:600}
+.format-row{grid-template-columns:minmax(0,1fr) auto}
+.format-row[aria-current="true"]{outline:2.5px solid var(--ink);outline-offset:-2.5px}
+.format-group{margin:18px 0 8px;font:700 1.05rem/1.2 var(--cond);color:var(--ink-2)}
+.deck-facts{margin:4px 0 0}
+.deck-facts .fact span{display:block}
+.deck-where{margin:-4px 0 14px}
+.deck-have{background:var(--case);border-radius:16px;padding:14px 16px 16px}
+.deck-have-n{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;font:500 1rem/1.2 var(--sans)}
+.deck-have-n b{font:800 2rem/1 var(--cond)}
+.deck-have-n .hint{margin-left:auto}
+.deck-have p{margin:10px 0 0;color:var(--ink-2)}
+.deck-have .btn-row{margin-top:14px}
+.deck-wanted{align-self:center}
+.deck-nopic{display:block;width:40px;aspect-ratio:59/86;border-radius:var(--r-card);border:1.5px dashed var(--hair)}
+.deck-tile.short .sleeve{opacity:.4;filter:grayscale(.7)}
+.deck-short{color:var(--need);font-weight:600}
+.deck-foot{margin-top:28px}
+.deck-foot p{margin:0 0 8px}
+@media (min-width:760px){.format-pick{max-width:18rem}}

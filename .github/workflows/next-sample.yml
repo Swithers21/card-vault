@@ -39,6 +39,16 @@ jobs:
           ls -la tcgplayer-data.js
       - name: Build the new app's data
         run: python next/tools/build_data.py tcgplayer-data.js sample/data && ls -la sample/data
+      - name: Bring back the deck lists the website keeps
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            format-decks-cache.json
+            format-decks.js
+          key: format-decks-${{ github.run_id }}
+          restore-keys: format-decks-
+      - name: The new app's deck lists
+        run: if [ -f format-decks.js ]; then python next/tools/build_decks.py format-decks.js sample/data; fi
       - name: A few sets' pictures
         run: python next/tools/sample_for_dev.py sample/data sample/img && du -sh sample/img
       - name: Put it on the next-sample branch
