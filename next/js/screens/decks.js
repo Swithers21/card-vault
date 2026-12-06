@@ -4,7 +4,7 @@
 // what that costs, the whole list as cards, and the missing ones onto your want list in one go.
 import {html, useState, useEffect, useMemo, Icon, Sleeve, CardGrid, money, moneyBig, plural, cleanName, fmtDate, toast, uid, tcgplayerUrl} from "../ui.js";
 import {db, useDb, put} from "../store.js";
-import {decksFor, deckFor, products, productNow, useDataInfo} from "../data.js";
+import {decksFor, deckFor, decksWith, products, productNow, useDataInfo} from "../data.js";
 import {back, go} from "../nav.js";
 
 // ---------- what counts: your copies of a card, any printing (graded ones stay in their slabs: not counted) ----------
@@ -64,6 +64,8 @@ export function formatGroups(formats) {
 const sourceOf = d => d.src === "fl" && /^\d+$/.test(d.ref) ? ["Format Library", "https://formatlibrary.com/decks/" + d.ref]
   : d.src === "ypd" && /^[\w-]+$/.test(d.ref) ? ["YGOPRODeck", "https://ygoprodeck.com/deck/" + d.ref] : null;
 const away = d => d.need - d.have;
+// where it placed, as a number to sort by (1st, "Winner" 1, "Runner-Up" 2, "Top 8" 8; no placing last)
+const placeN = d => /^\d+$/.test(String(d.place)) ? +d.place : /winner/i.test(d.place) ? 1 : /runner/i.test(d.place) ? 2 : +(/\d+/.exec(d.place) || [999])[0];
 // what's left to get: "$12.40 to finish", "+ 2 not in English"
 function toFinish(d) {
   if (!away(d)) return html`<span class="deck-ready">Ready to build</span>`;
@@ -129,7 +131,7 @@ function AllView({data, f, t, onPick}) {
   const pool = data.decks.filter(d => (!f || d.f === f.i) && matches(d, t));
   const played = new Map();
   for (const d of pool) { const k = d.f + "|" + deckName(d.type).toLowerCase(); played.set(k, (played.get(k) || 0) + 1); }
-  const kOf = d => d.f + "|" + deckName(d.type).toLowerCase(), placeN = d => /^\d+$/.test(String(d.place)) ? +d.place : /winner/i.test(d.place) ? 1 : /runner/i.test(d.place) ? 2 : +(/\d+/.exec(d.place) || [999])[0];
+  const kOf = d => d.f + "|" + deckName(d.type).toLowerCase();
   pool.sort((a, b) => (order.get(a.f) ?? 999) - (order.get(b.f) ?? 999) || played.get(kOf(b)) - played.get(kOf(a)) || deckName(a.type).localeCompare(deckName(b.type)) ||
     placeN(a) - placeN(b) || String(b.date).localeCompare(String(a.date)));
   const cap = 150 + more;
@@ -294,4 +296,48 @@ function DeckGrid({title, cards}) {
         <div class=${"tile-sub" + (short ? " deck-short" : "")}>${!short ? (c.n > 1 ? "Have all " + c.n : "Have it") : !c.english ? "Not in English" : c.have ? "Have " + c.have + " of " + c.n : "Missing"}</div></div>`;
       return c.p ? html`<a class=${"tile deck-tile" + (short ? " short" : "")} href=${"#/card/" + c.p.id}>${inner}</a>` : html`<div class=${"tile deck-tile" + (short ? " short" : "")}>${inner}</div>`;
     }}/>`;
+}
+
+// ---------- on a card's page: the decks it's played in ----------
+// how many tournament decks play it, how many copies they play, and the deck types (today's formats first), each to its
+// best-placed list; with how many you have against what decks play, for deciding what to keep and what to sell
+export function InDecks({p}) {
+  const info = useDataInfo();
+  const owned = useOwned(readLocal(STOCK_KEY, true)), key = ownedKey(owned);
+  const [got, setGot] = useState(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    decksWith(p.id, owned).then(r => live && setGot({for: p.id, r}), () => live && setGot(null));
+    return () => { live = false; };
+  }, [p.id, key, info.ready]);
+  useEffect(() => setAll(false), [p.id]);
+  const r = got && got.for === p.id ? got.r : null;
+  const rows = useMemo(() => {
+    if (!r) return [];
+    const order = new Map(formatGroups(r.formats).flatMap(g => g[1]).map((x, n) => [x.i, n])), by = new Map();
+    for (const d of r.decks) {
+      const k = d.f + "|" + deckName(d.type).toLowerCase(), b = by.get(k);
+      if (!b) by.set(k, {d, lists: 1, lo: d.k, hi: d.k});
+      else { b.lists++; b.lo = Math.min(b.lo, d.k); b.hi = Math.max(b.hi, d.k); if (placeN(d) < placeN(b.d)) b.d = d; }
+    }
+    return [...by.values()].sort((a, b) => (order.get(a.d.f) ?? 999) - (order.get(b.d.f) ?? 999) || b.lists - a.lists || deckName(a.d.type).localeCompare(deckName(b.d.type)));
+  }, [r]);
+  if (!r) return null;
+  if (!r.decks.length) return html`<div class="section-h"><h2>In tournament decks</h2></div>
+    <p class="hint in-decks-none">Not played in any of the ${r.total.toLocaleString("en-US")} tournament decks in Decks.</p>`;
+  const ks = r.decks.map(d => d.k), lo = Math.min(...ks), hi = Math.max(...ks), nf = new Set(r.decks.map(d => d.f)).size;
+  const tally = new Map();
+  for (const k of ks) tally.set(k, (tally.get(k) || 0) + 1);
+  const most = [...tally].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+  const copies = n => n === 1 ? "1 copy" : n + " copies";
+  const shown = all ? rows : rows.slice(0, 5);
+  return html`<div class="section-h"><h2>In tournament decks</h2><span class="hint">${plural(r.decks.length, "deck")}</span></div>
+    <p class="in-decks-sum">Played in ${plural(r.decks.length, "deck")} across ${plural(nf, "format")}, ${lo === hi ? "always " + copies(hi) : lo + " to " + copies(hi) + ", most often " + most}.
+      ${r.have ? html`<span class="hint"> You have ${copies(r.have)} (every printing)${r.have > hi ? ", " + (r.have - hi) + " more than any deck plays" : r.have < hi ? "; decks play up to " + hi : ", as many as decks play"}.</span>` : null}</p>
+    <div class="rows">${shown.map(x => html`<a class="row in-deck-row" key=${x.d.key} href=${"#/deck/" + encodeURIComponent(x.d.key)}>
+      <span><div class="row-title">${deckName(x.d.type)}</div>
+        <div class="row-sub">${[r.formats[x.d.f].name, x.lists > 1 ? plural(x.lists, "list") : [x.d.event, placeText(x.d.place)].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</div></span>
+      <span class="row-end"><div class="num">×${x.lo === x.hi ? x.hi : x.lo + "–" + x.hi}</div></span></a>`)}</div>
+    ${rows.length > 5 ? html`<div class="btn-row"><button class="btn" type="button" onClick=${() => setAll(!all)}>${all ? "Show fewer" : "Show all " + rows.length + " deck types"}</button></div>` : null}`;
 }

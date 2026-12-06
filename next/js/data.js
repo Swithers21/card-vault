@@ -78,6 +78,8 @@ export async function deckFor(key, owned) {
   if (r) keep(r.cards.map(c => c.p).filter(Boolean));
   return r;
 }
+// the tournament decks a card is played in, and how many of it you have (worker.js: decksWith)
+export async function decksWith(id, owned) { await ready; if (!info.ready) throw new Error(info.error || "no card data yet"); return ask("decksWith", {id, owned}); }
 export async function named(ids) { await ready; return info.ready ? keep(await ask("named", {ids})) : []; }
 
 // The products for these ids, once they're here: a Map, empty until then

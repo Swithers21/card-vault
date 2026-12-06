@@ -580,3 +580,6 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .deck-foot{margin-top:28px}
 .deck-foot p{margin:0 0 8px}
 @media (min-width:760px){.format-pick{max-width:18rem}}
+.in-decks-sum{margin:-4px 0 12px;line-height:1.45}
+.in-decks-none{margin:-4px 0 0}
+.in-deck-row{grid-template-columns:minmax(0,1fr) auto}
