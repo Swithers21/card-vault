@@ -1,7 +1,6 @@
 // Cards: your collection. What it's worth now and this week, your best card in its slab, then every card: in order of
-// value, set, name, when you added it, how many you have, where it's kept, or rarity (the rarest first), under headings
-// (price bands, sets, letters, months, how many, places, rarities) that fold away. Tap the order you're in again to
-// turn it round.
+// value, set, name, when you added it, how many you have, where it's kept, or rarity (the rarest first). By set, by how
+// many and by rarity, under headings that fold away. Tap the order you're in again to turn it round.
 import {html, useState, useMemo, useEffect, Icon, Sleeve, Spark, CardGrid, money, moneyBig, signed, plural, cleanName, shortRarity, today} from "../ui.js";
 import {useDb, noteWorth, setSetting} from "../store.js";
 import {useProducts, priceOf, copyValue, condFactor, useDataInfo, bySet, setOf, setDateOf, inSet, rarityRank} from "../data.js";
@@ -18,53 +17,48 @@ export const SORTS = [
   ["place", "Location", "Places A to Z", "Places Z to A"],
   ["rarity", "Rarity", "Rarest first", "Most common first"]
 ];
-const NO_PLACE = "No place set";
 const byName = (a, b) => cleanName(a.p?.name).localeCompare(cleanName(b.p?.name));
 const byValue = (a, b) => (b.value ?? -1) - (a.value ?? -1);
 // (in a place: newest set first, then each set's order)
 const bySetOrder = (a, b) => setDateOf(b.p).localeCompare(setDateOf(a.p)) || setOf(a.p).localeCompare(setOf(b.p)) || inSet(a.p, b.p);
-// headings for the orders that have none of their own: price bands, first letters, months added, how many copies
-const BANDS = [[100, "$100 and up"], [50, "$50 to $100"], [20, "$20 to $50"], [5, "$5 to $20"], [1, "$1 to $5"], [0, "Under $1"]];
-const bandOf = v => v == null ? "No price yet" : BANDS.find(b => v >= b[0])[1];
-const letterOf = o => { const c = cleanName(o.p?.name).trim().charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : "#"; };
-const monthOf = o => { const d = new Date(String(o.item.added || "")); return isNaN(d) ? "Earlier" : d.toLocaleDateString("en-US", {month: "long", year: "numeric", timeZone: "UTC"}); };
 const countOf = o => o.item.qty >= 4 ? "4 or more copies" : o.item.qty === 1 ? "1 copy" : o.item.qty + " copies";
-// your cards in an order, under headings: {groups: [{key, name, items}]} (a copy whose printing hasn't arrived yet
-// waits at the end, under no heading); rev turns it round
+const placeOf = o => (o.item.place || "").trim();
+// Your cards in an order: by set, quantity or rarity under headings that fold away ({groups: [{key, name, items}]}); by
+// value, name, newest added or location in one list (a single group, with no heading). A copy whose printing hasn't
+// arrived yet waits at the end. rev turns it round.
 export function arrange(list, sort, rev) {
   const flip = f => rev ? (a, b) => f(b, a) : f;
   const ready = list.filter(o => o.p), waiting = list.filter(o => !o.p);
   let groups;
-  if (sort === "set" || sort === "place" || sort === "rarity") {
-    if (sort === "set") groups = bySet(ready);
-    else if (sort === "place") {
-      const m = new Map();
-      for (const o of ready) { const k = (o.item.place || "").trim(); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
-      groups = [...m].map(([k, items]) => ({name: k || NO_PLACE, none: !k, items: items.sort(bySetOrder)}))
-        .sort((a, b) => (a.none ? 1 : 0) - (b.none ? 1 : 0) || a.name.localeCompare(b.name, "en", {sensitivity: "base", numeric: true}));
-    } else {
-      // (the rarest first; in a rarity, the dearest first)
-      const m = new Map();
-      for (const o of ready) { const k = o.p.rarity || ""; if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
-      groups = [...m].map(([k, items]) => ({name: k || "No rarity", none: !k, items: items.sort((a, b) => byValue(a, b) || byName(a, b))}))
-        .sort((a, b) => rarityRank(a.none ? "" : a.name) - rarityRank(b.none ? "" : b.name));
-    }
-    if (rev) groups = sort === "set" ? groups.reverse() : groups.filter(g => !g.none).reverse().concat(groups.filter(g => g.none));
-  } else {
-    const by = {
-      value: (a, b) => byValue(a, b) || byName(a, b),
-      new: (a, b) => String(b.item.added).localeCompare(String(a.item.added)),
-      name: (a, b) => byName(a, b) || byValue(a, b),
-      qty: (a, b) => b.item.qty - a.item.qty || byValue(a, b)
-    }[sort] || byValue;
-    const head = {value: o => bandOf(o.value), name: letterOf, new: monthOf, qty: countOf}[sort] || (o => bandOf(o.value));
-    // (in order, then a heading each time it changes: the headings come in the same order as the cards)
+  if (sort === "set") groups = bySet(ready);
+  else if (sort === "rarity") {
+    // (the rarest first; in a rarity, the dearest first)
     const m = new Map();
-    for (const o of ready.slice().sort(flip(by))) { const k = head(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
+    for (const o of ready) { const k = o.p.rarity || ""; if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
+    groups = [...m].map(([k, items]) => ({name: k || "No rarity", none: !k, items: items.sort((a, b) => byValue(a, b) || byName(a, b))}))
+      .sort((a, b) => rarityRank(a.none ? "" : a.name) - rarityRank(b.none ? "" : b.name));
+  } else if (sort === "qty") {
+    // (in order, then a heading each time the count changes)
+    const m = new Map();
+    for (const o of ready.slice().sort(flip((a, b) => b.item.qty - a.item.qty || byValue(a, b)))) { const k = countOf(o); if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
     groups = [...m].map(([k, items]) => ({name: k, items}));
-    // (no price yet: last either way)
-    if (sort === "value") groups = groups.filter(g => g.name !== "No price yet").concat(groups.filter(g => g.name === "No price yet"));
+  } else {
+    // one list: places A to Z whatever the capitals (no place last, either way round; in a place, newest set first)
+    const byPlace = (a, b) => {
+      const x = placeOf(a), y = placeOf(b);
+      if (!x !== !y) return x ? -1 : 1;
+      const c = x.localeCompare(y, "en", {sensitivity: "base", numeric: true});
+      return (rev ? -c : c) || bySetOrder(a, b);
+    };
+    const by = {
+      value: flip((a, b) => byValue(a, b) || byName(a, b)),
+      new: flip((a, b) => String(b.item.added).localeCompare(String(a.item.added))),
+      name: flip((a, b) => byName(a, b) || byValue(a, b)),
+      place: byPlace
+    }[sort] || flip(byValue);
+    return {groups: [{key: sort + "|", name: "", items: ready.sort(by).concat(waiting)}]};
   }
+  if (rev && sort !== "qty") groups = sort === "set" ? groups.reverse() : groups.filter(g => !g.none).reverse().concat(groups.filter(g => g.none));
   groups = groups.map(g => Object.assign(g, {key: sort + "|" + g.name}));
   if (waiting.length) groups = groups.concat({key: sort + "|", name: "", items: waiting});
   return {groups};
