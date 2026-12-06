@@ -1,5 +1,5 @@
 // A card's page, as a graded slab: the label (name, code, rarity, condition), the card, its price and how it has moved,
-// your copies of it, and its other printings.
+// your copies of it, the tournament decks it's played in, and its other printings.
 import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, cleanName, shortRarity, labelOf, foilOf, toast, uid, tcgplayerUrl, round2, fmtDate} from "../ui.js";
 import {db, useDb, put, remove, setSetting} from "../store.js";
 import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LABELS} from "../pricecharting.js";
@@ -10,6 +10,7 @@ import {AddSheet, PlacePicker, PrintCode, printCode} from "./add.js";
 import {PhotoSheet} from "./photo.js";
 import {ownPhoto} from "../photos.js";
 import {OpenButton, OpeningsOf, OpenOrSell} from "./opening.js";
+import {InDecks} from "./decks.js";
 
 export function CardScreen({id, item}) {
   const db = useDb();
@@ -74,6 +75,7 @@ export function CardScreen({id, item}) {
             <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any edition") + ", " + condName(c.cond)}</div>
               <div class="row-sub">${[c.print ? "Code on the card " + c.print : "", c.grading ? "At " + companyName(c.grading.co) + " since " + fmtDate(c.grading.sent) : c.stock ? "For sale in the shop" : c.place || "No place set", c.paid != null ? "paid " + money(c.paid) + " each" : "", c.grade && c.grade.cert ? "cert " + c.grade.cert : ""].filter(Boolean).join(" · ")}</div></span>
             <span class="row-end num">${money(copyValue(c, p) != null ? copyValue(c, p) * c.qty : null)}</span></button>`)}</div>` : null}
+        ${p.kind === "card" ? html`<${InDecks} p=${p}/>` : null}
         ${p.kind === "sealed" ? html`<${OpenOrSell} p=${p}/><${OpeningsOf} p=${p}/>` : null}
       </div>
     </div>

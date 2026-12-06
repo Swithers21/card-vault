@@ -385,6 +385,24 @@ const handlers = {
     const D = await loadDecks(), have = ownedByGroup(owned);
     return {generated: D.generated, formats: D.formats, decks: D.decks.map(d => Object.assign(deckHead(d), deckStatus(D, d, have)))};
   },
+  // the decks a card is played in: {total (decks in the lists), have (your copies of it, any printing), formats,
+  // decks: [{...deck, k: how many copies it plays}]}
+  decksWith: async ({id, owned}) => {
+    const D = await loadDecks(), r = byId.get(+id);
+    if (r == null) return null;
+    const g = groupOf[C.cards.name[r]], names = new Set(), gs = new Set([g]);
+    D.groups.forEach((l, n) => { if (l.includes(g)) { names.add(n); for (const x of l) gs.add(x); } });
+    const have = ownedByGroup(owned);
+    let h = 0;
+    for (const x of gs) h += have.get(x) || 0;
+    const decks = [];
+    if (names.size) for (const d of D.decks) {
+      let k = 0;
+      for (const list of [d.main, d.extra]) for (let i = 0; i + 1 < list.length; i += 2) if (names.has(list[i])) k += list[i + 1];
+      if (k) decks.push(Object.assign(deckHead(d), {k}));
+    }
+    return {total: D.decks.length, have: h, formats: D.formats, decks};
+  },
   // one deck, card by card: {deck, format, cards: [{name, n (how many it plays), have, extra, m (cheapest), p (the
   // printing to show), english}]}; null when there's no such deck (the lists changed)
   deck: async ({key, owned}) => {

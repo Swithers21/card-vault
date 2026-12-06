@@ -1,7 +1,8 @@
 """Decks: every format's tournament decks (decks.json, from the nightly format-decks.js) held against your cards. The
 lists' builder; every deck by format, and the format picker; what you can build, the fewest cards away first; your
 shop's stock counted or not, graded copies never; a deck's page with what's missing, what it costs, the whole list,
-the missing cards onto your want list, the list copied; names matched across spellings ("K9-ØØ Lupis").
+the missing cards onto your want list, the list copied; names matched across spellings ("K9-ØØ Lupis"); and on a
+card's page, the decks it's played in.
 Run: python -m unittest discover -s next/tests
 """
 import json
@@ -22,6 +23,8 @@ PRODUCTS = [
     [21, 1, "Other Card", "SOME-EN001", 0, price(2)],
     [22, 1, "K9-00 Lupis", "SOME-EN002", 1, price(2.5)],
     [23, 1, "Evil Twin Ki-sikil", "SOME-EN003", 0, price(1.25)],
+    [24, 1, "Lonely Card", "SOME-EN004", 0, price(0.1)],
+    [25, 1, "Chaos Dragon (Alternate Art)", "SOME-EN005", 0, price(5)],      # (a card of its own here; the same card in a deck)
 ]
 # format-decks.js's layout (format_decks.py): names, formats [name, kind, date, popular, era, source], decks [format,
 # type, event, place, date, source, ref, main (name, count, ...), extra]
@@ -43,13 +46,13 @@ RAW = {"v": 1, "generated": "2026-12-06T02:44:03+00:00",
            [9, "No Such Format", "", "", "", "fl", "999", [0, 1], []],
            [0, "Empty", "", "", "", "ypd", "x", [], []],
        ]}
-# your cards: Magician of Dark Chaos 2 (two printings) and a graded one (not counted), Chaos Dragon 11, Dark Spell 9,
+# your cards: Magician of Dark Chaos 2 (two printings) and a graded one (not counted), Chaos Dragon 12, Dark Spell 9,
 # Other Card 1 in the shop's stock
 ITEMS = [
     {"id": "i1", "pid": 11, "qty": 1}, {"id": "i2", "pid": 12, "qty": 1}, {"id": "i3", "pid": 14, "qty": 2},
     {"id": "i4", "pid": 15, "qty": 1}, {"id": "i5", "pid": 21, "qty": 1, "stock": True},
     {"id": "i6", "pid": 11, "qty": 1, "grade": {"co": "PSA", "g": "10", "cert": ""}},
-    {"id": "i7", "pid": 13, "qty": 9}, {"id": "i8", "pid": 15, "qty": 8},
+    {"id": "i7", "pid": 13, "qty": 9}, {"id": "i8", "pid": 15, "qty": 8}, {"id": "i9", "pid": 25, "qty": 1},
 ]
 
 
@@ -252,6 +255,37 @@ class Decks(unittest.TestCase):
         page.wait_for_selector(".tab[aria-current=page] >> text=Cards")
         page.locator(".tab", has_text="Decks").click()
         page.wait_for_selector(".deck-facts")
+
+    def in_decks(self, page):
+        page.wait_for_selector(".in-decks-sum, .in-decks-none")
+        return [" | ".join(t.split("\n")) for t in page.locator(".in-deck-row").all_inner_texts()]
+
+    def test_on_a_cards_page(self):
+        page = self.open("#/card/12")
+        self.assertEqual(self.in_decks(page), ["Chaos Deck | Advanced · YCS Lima, Top 8 | ×3", "Twin Deck | Edison · Edison Cup, 2nd | ×1"])
+        self.assertEqual(" ".join(page.inner_text(".in-decks-sum").split()),
+                         "Played in 2 decks across 2 formats, 1 to 3 copies, most often 3. You have 2 copies (every printing); decks play up to 3.")
+        # (more than any deck plays: every printing counted, the graded one not)
+        page.evaluate("location.hash = '#/card/13'")
+        page.wait_for_function("document.querySelectorAll('.in-deck-row').length === 3")
+        self.assertEqual(self.in_decks(page), ["Chaos Deck | Advanced · YCS Lima, Top 8 | ×2", "Wide Deck | Edison · Edison Cup, 9th | ×9", "Spell Deck | Goat · Goat Locals, 4th | ×1"])
+        self.assertIn("You have 12 copies (every printing), 3 more than any deck plays.", " ".join(page.inner_text(".in-decks-sum").split()))
+        # (a deck type's lists together, to its best placed)
+        page.evaluate("location.hash = '#/card/15'")
+        page.wait_for_function("document.querySelectorAll('.in-deck-row').length === 3 && document.body.innerText.includes('Foreign Deck')")
+        self.assertEqual(self.in_decks(page), ["Foreign Deck | OCG · YCSJ, Winner | ×1", "Wide Deck | Edison · Edison Cup, 9th | ×9", "Spell Deck | Goat · 2 lists | ×1"])
+        self.assertEqual(page.get_attribute(".in-deck-row >> nth=2", "href"), "#/deck/fl-601")
+        page.click(".in-deck-row >> nth=2")
+        page.wait_for_selector(".deck-have")
+        self.assertEqual(page.inner_text(".deck-where"), "Goat · Goat Champs · 1st · Oct 1, 2026")
+        # a card no deck plays, and a sealed product (no section)
+        page.evaluate("location.hash = '#/card/24'")
+        page.wait_for_selector(".in-decks-none")
+        self.assertEqual(page.inner_text(".in-decks-none"), "Not played in any of the 7 tournament decks in Decks.")
+        page.evaluate("location.hash = '#/card/16'")
+        page.wait_for_selector(".slab-name >> text=Chaos Origins Booster Box")
+        page.wait_for_timeout(500)
+        self.assertEqual(page.locator(".in-decks-sum, .in-decks-none").count(), 0)
 
 
 @unittest.skipIf(sync_playwright is None, "Playwright isn't installed")

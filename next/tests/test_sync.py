@@ -135,6 +135,23 @@ class Sync(unittest.TestCase):
         self.sync(pc)
         self.assertEqual(pc.evaluate("window.cvn.store.db.settings.fees"), {"pct": 10, "flat": 0.5})
 
+    def test_a_change_during_a_sync_goes_across_before_sync_now_is_done(self):
+        # (a change made while a sync is uploading: Sync now, asked then, waits for the sync after it, which takes it)
+        drive = FakeDrive()
+        duo = self.device(drive)
+        duo.evaluate("""async () => {
+          const real = window.fetch;
+          let then = null;
+          window.fetch = (url, opts) => {
+            if (!then && String(url).includes('/upload/')) { window.cvn.store.setSetting('fees', {pct: 12, flat: 0}); then = window.cvn.sync.syncNow(); }
+            return real(url, opts);
+          };
+          window.cvn.store.put('items', %s);
+          await window.cvn.sync.syncNow();
+          await then;
+        }""" % CARD)
+        self.assertEqual(drive.data()["settings"]["fees"], {"pct": 12, "flat": 0})
+
     def test_signed_out_pauses_and_says_so(self):
         drive = FakeDrive()
         duo = self.device(drive)

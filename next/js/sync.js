@@ -210,10 +210,11 @@ export function merge(mine, theirs) {
   return {all: [...at.values()].filter(r => !(r.gone && (r.mod || 0) < old)), toHere, toThere};
 }
 
-let running = null, again = false;
+let running = null, again = null;
 export function syncNow() {
   if (!read(LINK_KEY, {}).on) return Promise.resolve();
-  if (running) { again = true; return running; }
+  // (asked while one is under way: one more right after it, to take what changed meanwhile across; this waits for that)
+  if (running) { if (!again) again = running.then(() => { again = null; return syncNow(); }); return again; }
   running = (async () => {
     const t = token();
     if (!t) { wanted = true; setStatus({state: "paused"}); return; }
@@ -250,7 +251,7 @@ export function syncNow() {
       if (e.signedOut) wanted = true;
       setStatus(e.signedOut ? {state: "paused"} : {state: "trouble", error: e.message || String(e)});
     }
-  })().finally(() => { running = null; if (again) { again = false; syncNow(); } });
+  })().finally(() => { running = null; });
   return running;
 }
 
