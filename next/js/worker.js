@@ -53,7 +53,7 @@ async function load({known}) {
   try { v = await getJSON("version.json"); } catch (e) { v = known || null; }   // (offline: the last copy kept)
   if (!v) throw new Error("No card data yet");
   const [cat, pr] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices)]);
-  C = cat; SETS = null; MARKET = null; EDS = pr.editions; HISTORY = pr.history || {}; GENERATED = pr.generated;
+  C = cat; SETS = null; MARKET = null; VERSION = v; DECKS = null; decksP = null; EDS = pr.editions; HISTORY = pr.history || {}; GENERATED = pr.generated;
   P = new Map();
   pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
   const c = C.cards, n = c.id.length;
@@ -290,7 +290,116 @@ function setMarket({i, n = 10}) {
     .sort((a, b) => b[1] - a[1]).slice(0, n).map(([r]) => product(r));
   return {sealed, chase};
 }
+// ---------- decks: tournament deck lists of every format (decks.json, made each night by build_decks.py) ----------
+// A deck's cards come by name; your copies of a card, any printing in any rarity, count for it. Names are matched by
+// their letters and digits (deckKey): YGOPRODeck's "Evil★Twin Ki-sikil" is TCGplayer's "Evil Twin Ki-sikil", its
+// "K9-ØØ Lupis" TCGplayer's "K9-00 Lupis". A card with no English printing yet (an OCG deck's) matches nothing.
+let VERSION = null, DECKS = null, decksP = null;
+const GREEK = {"ø": "0", "ω": "omega", "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "∞": "infinity"};
+const deckKey = name => photoKey(String(name || "").toLowerCase().replace(/[øωαβγδ∞]/g, ch => GREEK[ch]));
+function loadDecks() {
+  if (DECKS) return Promise.resolve(DECKS);
+  if (!decksP) decksP = getJSON("decks.json", VERSION && VERSION.decks).then(raw => {
+    if (!raw || !Array.isArray(raw.names) || !Array.isArray(raw.formats) || !Array.isArray(raw.decks)) throw new Error("not the deck lists");
+    const c = C.cards, at = new Map();
+    for (let g = 0; g < byName.length; g++) {
+      if (!byName[g].some(r => (c.kind[r] & 3) !== 1 && !tagOf[r])) continue;
+      const k = deckKey(cleanNames[g]);
+      if (!k) continue;
+      const l = at.get(k);
+      if (l) l.push(g); else at.set(k, [g]);
+    }
+    const formats = raw.formats.map((f, i) => ({i, name: String(f[0]), kind: String(f[1] || "TCG"), date: String(f[2] || ""), popular: !!f[3], era: String(f[4] || ""), src: String(f[5] || ""), n: 0}));
+    const decks = [], keys = new Map();
+    for (const d of raw.decks) {
+      const f = formats[d[0]];
+      if (!f || !Array.isArray(d[7]) || !d[7].length) continue;
+      const src = String(d[5] || ""), ref = String(d[6] || "");
+      let key = (src && ref ? src + "-" + ref : "n-" + decks.length).replace(/[^\w-]/g, "");
+      if (keys.has(key)) key += "-" + decks.length;
+      keys.set(key, decks.length);
+      decks.push({i: decks.length, key, f: f.i, type: String(d[1] || "Deck"), event: String(d[2] || ""), place: d[3] == null ? "" : d[3], date: String(d[4] || ""), src, ref,
+        main: d[7], extra: Array.isArray(d[8]) ? d[8] : []});
+      f.n++;
+    }
+    DECKS = {generated: String(raw.generated || ""), names: raw.names.map(String), groups: raw.names.map(nm => at.get(deckKey(nm)) || []), formats, decks, keys, cheap: new Map()};
+    return DECKS;
+  }).catch(e => { decksP = null; throw e; });
+  return decksP;
+}
+// your copies by card: [[product id, how many]] -> card group -> how many
+function ownedByGroup(owned) {
+  const n = new Map();
+  for (const [pid, q] of owned || []) {
+    const r = byId.get(+pid);
+    if (r == null || !(q > 0)) continue;
+    const g = groupOf[C.cards.name[r]];
+    n.set(g, (n.get(g) || 0) + q);
+  }
+  return n;
+}
+// a deck card's cheapest copy: {m (its lowest market price, any printing and edition), r (that printing: one with a
+// photo if any is as cheap), at: the printing to show and buy} or null (no price, or no English printing)
+function cheapest(D, n) {
+  if (D.cheap.has(n)) return D.cheap.get(n);
+  const c = C.cards;
+  let best = null, show = null;
+  for (const g of D.groups[n]) for (const r of byName[g]) {
+    if ((c.kind[r] & 3) === 1 || tagOf[r]) continue;
+    if (show == null || ((c.kind[show] & 4) && !(c.kind[r] & 4))) show = r;
+    const raw = P.get(c.id[r]);
+    if (!raw) continue;
+    for (let i = 0; i + 6 <= raw.length; i += 6) {
+      const v = raw[i + 1] != null ? raw[i + 1] : raw[i + 2];
+      if (v != null && v > 0 && (!best || v < best.m || (v === best.m && (c.kind[best.r] & 4) && !(c.kind[r] & 4)))) best = {m: v, r};
+    }
+  }
+  const out = best ? {m: best.m, r: best.r} : show != null ? {m: null, r: show} : null;
+  D.cheap.set(n, out);
+  return out;
+}
+// how much of a deck your cards make: {need, have, short (different cards missing), cost (to buy the rest at the
+// cheapest copies), unpriced (missing copies with no price), foreign (missing copies with no English printing)}
+function deckStatus(D, d, have) {
+  let need = 0, got = 0, short = 0, cost = 0, unpriced = 0, foreign = 0;
+  for (const list of [d.main, d.extra]) for (let i = 0; i + 1 < list.length; i += 2) {
+    const n = list[i], k = list[i + 1];
+    let h = 0;
+    for (const g of D.groups[n] || []) h += have.get(g) || 0;
+    h = Math.min(h, k);
+    need += k; got += h;
+    if (h < k) {
+      short++;
+      const ch = D.groups[n] && D.groups[n].length ? cheapest(D, n) : null;
+      if (!D.groups[n] || !D.groups[n].length) foreign += k - h;
+      if (ch && ch.m != null) cost += ch.m * (k - h); else unpriced += k - h;
+    }
+  }
+  return {need, have: got, short, cost: Math.round(cost * 100) / 100, unpriced, foreign};
+}
+const deckHead = d => ({i: d.i, key: d.key, f: d.f, type: d.type, event: d.event, place: d.place, date: d.date, src: d.src, ref: d.ref});
+
 const handlers = {
+  // every deck with how much of it your cards make: {generated, formats, decks}
+  decks: async ({owned}) => {
+    const D = await loadDecks(), have = ownedByGroup(owned);
+    return {generated: D.generated, formats: D.formats, decks: D.decks.map(d => Object.assign(deckHead(d), deckStatus(D, d, have)))};
+  },
+  // one deck, card by card: {deck, format, cards: [{name, n (how many it plays), have, extra, m (cheapest), p (the
+  // printing to show), english}]}; null when there's no such deck (the lists changed)
+  deck: async ({key, owned}) => {
+    const D = await loadDecks(), have = ownedByGroup(owned), at = D.keys.get(key);
+    if (at == null) return null;
+    const d = D.decks[at], cards = [];
+    for (const [list, extra] of [[d.main, false], [d.extra, true]]) for (let i = 0; i + 1 < list.length; i += 2) {
+      const n = list[i], k = list[i + 1], gs = D.groups[n] || [];
+      let h = 0;
+      for (const g of gs) h += have.get(g) || 0;
+      const ch = gs.length ? cheapest(D, n) : null;
+      cards.push({name: D.names[n], n: k, have: Math.min(h, k), owned: h, extra, english: gs.length > 0, m: ch ? ch.m : null, p: ch ? product(ch.r) : null});
+    }
+    return {deck: Object.assign(deckHead(d), deckStatus(D, d, have)), format: D.formats[d.f], generated: D.generated, cards};
+  },
   match,
   market,
   setMarket,

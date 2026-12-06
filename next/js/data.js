@@ -68,6 +68,16 @@ export async function matchRows(rows) { await ready; return info.ready ? ask("ma
 // a checklist built from rules: {items, total (printings matched), cards (different cards)}
 export async function ruleCards(rules) { await ready; if (!info.ready) return {items: [], total: 0, cards: 0}; const r = await ask("rules", rules || {}); keep(r.items); return r; }
 export async function rarityCounts() { await ready; return info.ready ? ask("rarities", {}) : []; }
+// tournament decks of every format, each with how much of it your cards make ([[product id, copies]]); one deck card
+// by card (worker.js: decks, deck)
+export async function decksFor(owned) { await ready; if (!info.ready) throw new Error(info.error || "no card data yet"); return ask("decks", {owned}); }
+export async function deckFor(key, owned) {
+  await ready;
+  if (!info.ready) throw new Error(info.error || "no card data yet");
+  const r = await ask("deck", {key, owned});
+  if (r) keep(r.cards.map(c => c.p).filter(Boolean));
+  return r;
+}
 export async function named(ids) { await ready; return info.ready ? keep(await ask("named", {ids})) : []; }
 
 // The products for these ids, once they're here: a Map, empty until then
