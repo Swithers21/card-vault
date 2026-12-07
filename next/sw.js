@@ -2,9 +2,9 @@
 // A new version of the app is a new APP name below: the browser sees this file changed, fetches every file of the
 // new version together, and switches to it whole (never half old, half new). The card data is kept by version: a new
 // day's prices are a new file. Card pictures come from TCGplayer and are kept by the browser itself.
-const APP = "cvn-app-39", DATA = "cvn-data";
+const APP = "cvn-app-40", DATA = "cvn-data";
 const FILES = ["./", "index.html", "app.css", "manifest.webmanifest", "js/main.js", "js/ui.js", "js/nav.js", "js/store.js", "js/data.js", "js/worker.js",
-  "js/screens/cards.js", "js/screens/add.js", "js/screens/card.js", "js/screens/sets.js", "js/screens/binder.js", "js/screens/rules.js", "js/screens/hunt.js", "js/screens/shop.js", "js/screens/orders.js", "js/screens/market.js", "js/screens/insights.js", "js/screens/graders.js", "js/grading.js", "js/pricecharting.js", "js/sync.js", "js/photos.js", "js/screens/photo.js", "js/scan.js", "js/screens/scans.js", "js/screens/opening.js", "js/screens/spares.js", "js/screens/listing.js", "js/screens/decks.js", "js/screens/placeholders.js", "js/screens/value.js", "js/screens/show.js", "js/screens/wrapped.js",
+  "js/screens/cards.js", "js/screens/add.js", "js/screens/card.js", "js/screens/sets.js", "js/screens/binder.js", "js/screens/rules.js", "js/screens/hunt.js", "js/screens/shop.js", "js/screens/orders.js", "js/screens/market.js", "js/screens/insights.js", "js/screens/graders.js", "js/grading.js", "js/pricecharting.js", "js/sync.js", "js/photos.js", "js/screens/photo.js", "js/scan.js", "js/screens/scans.js", "js/screens/opening.js", "js/screens/spares.js", "js/screens/listing.js", "js/screens/decks.js", "js/screens/placeholders.js", "js/screens/value.js", "js/screens/show.js", "js/screens/wrapped.js", "js/screens/camera.js", "js/cardread.js",
   "vendor/preact.js", "vendor/hooks.js", "vendor/htm.js", "fonts/barlow-400.woff2", "fonts/barlow-500.woff2", "fonts/barlow-600.woff2",
   "fonts/barlow-condensed-700.woff2", "fonts/barlow-condensed-800.woff2", "fonts/barlow-semi-condensed-500.woff2", "fonts/barlow-semi-condensed-600.woff2",
   "icons/icon-192.png"];
@@ -27,6 +27,7 @@ self.addEventListener("fetch", e => {
   const path = url.pathname.slice(scope.length);
   if (path === "data/version.json") return;                         // (always asked fresh: is there a new day's data?)
   if (path.startsWith("data/")) { e.respondWith(dataFile(req, url)); return; }
+  if (path.startsWith("vendor/tesseract-")) { e.respondWith(keptFile(req)); return; }
   e.respondWith(appFile(req));
 });
 // the app's own files: this version's copy (anything not in it, from the website)
@@ -34,6 +35,16 @@ async function appFile(req) {
   const c = await caches.open(APP);
   const hit = await c.match(req.mode === "navigate" ? "./" : req, {ignoreSearch: true});
   return hit || fetch(req);
+}
+// the camera's reader (about 9 MB): not fetched with the app, but kept once it's been used (its folder is named for
+// its version, so a new one is new files)
+const READER = "cvn-reader";
+async function keptFile(req) {
+  const c = await caches.open(READER), hit = await c.match(req);
+  if (hit) return hit;
+  const r = await fetch(req);
+  if (r.ok) await c.put(req, r.clone());
+  return r;
 }
 // a version of the card data never changes: kept once; older versions of the same file are let go
 async function dataFile(req, url) {

@@ -8,6 +8,7 @@ import {useDb, put, setSetting} from "../store.js";
 import {search, useProducts, useDataInfo, priceOf, editionsOf, condFactor, CONDITIONS} from "../data.js";
 import {PlacePicker} from "./add.js";
 import {back} from "../nav.js";
+import {CameraSheet} from "./camera.js";
 
 const STACK_KEY = "cvn.showStack", PCTS = [50, 60, 70, 80, 90];
 const readStack = () => { try { const v = JSON.parse(localStorage.getItem(STACK_KEY) || "[]"); return Array.isArray(v) ? v.filter(l => l && l.pid) : []; } catch (e) { return []; } };
@@ -32,6 +33,7 @@ export function ShowScreen() {
   const [text, setText] = useState("");
   const [res, setRes] = useState([]);
   const [buying, setBuying] = useState(false);
+  const [cam, setCam] = useState(false);
   const input = useRef(null);
   const pct = PCTS.includes(store.settings.showPct) ? store.settings.showPct : 70;
   const prods = useProducts(stack.map(l => l.pid));
@@ -43,10 +45,11 @@ export function ShowScreen() {
     const k = setTimeout(() => search(t, {limit: 8}).then(r => { if (live) setRes(r.items); }), 120);
     return () => { live = false; clearTimeout(k); };
   }, [text, info.ready]);
-  const add = p => {
+  const add = (p, quiet) => {
     const eds = editionsOf(p), ed = eds[0] || "";
     const same = stack.find(l => l.pid === p.id && l.ed === ed && l.cond === "NM");
     save(same ? stack.map(l => l === same ? Object.assign({}, l, {qty: l.qty + 1}) : l) : stack.concat({k: uid(), pid: p.id, ed, cond: "NM", qty: 1}));
+    if (quiet) return;                                  // (from the camera: it says so itself, and stays open)
     toast("In the stack: " + cleanName(p.name));
     setText("");
     if (input.current) input.current.focus();
@@ -59,9 +62,10 @@ export function ShowScreen() {
   return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("shop")} aria-label="Back"><${Icon} name="back"/></button><h1>Card show</h1></header>
     <div class="field show-pct"><span>Offer at</span><div class="seg" role="group" aria-label="Offer at">${PCTS.map(n => html`<button type="button" class="chip" aria-pressed=${pct === n}
       onClick=${() => setSetting("showPct", n)}>${n}%</button>`)}</div></div>
-    <div class="search show-search"><${Icon} name="search"/>
+    <div class="search search-with-cam show-search"><${Icon} name="search"/>
       <input ref=${input} class="input" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-        placeholder="Card name or code, like CORI-EN001" aria-label="Find a card" value=${text} onInput=${e => setText(e.target.value)}/></div>
+        placeholder="Card name or code, like CORI-EN001" aria-label="Find a card" value=${text} onInput=${e => setText(e.target.value)}/>
+      <button class="icon-btn search-cam" type="button" aria-label="Read a card's code with the camera" onClick=${() => setCam(true)}><${Icon} name="camera"/></button></div>
     ${text.trim() ? html`<div class="rows show-results">${res.length ? res.map(p => { const pr = priceOf(p); return html`<button type="button" class="row show-result" key=${p.id} onClick=${() => add(p)}>
         <span class="show-thumb"><${Sleeve} p=${p}/></span>
         <span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${[p.number || p.setCode, labelOf(p)].filter(Boolean).join(" · ")}</div></span>
@@ -76,6 +80,7 @@ export function ShowScreen() {
       ${unpriced ? html`<p class="hint show-unpriced">${plural(unpriced, "card")} with no price yet: not in the totals.</p>` : null}
       <div class="btn-row"><button class="btn btn-ink" type="button" onClick=${() => setBuying(true)}>Bought it</button>
         <button class="btn btn-quiet" type="button" onClick=${() => { const was = stack; save([]); toast("Stack cleared", () => save(was)); }}>Clear the stack</button></div></div>` : null}
+    ${cam ? html`<${CameraSheet} title="Into the stack" keepOpen onPick=${p => add(p, true)} onClose=${() => setCam(false)}/>` : null}
     ${buying ? html`<${BoughtSheet} lines=${lines} offer=${offer} onClose=${() => setBuying(false)} onDone=${() => { save([]); setBuying(false); }}/>` : null}`;
 }
 

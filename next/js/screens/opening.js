@@ -8,6 +8,7 @@ import {db, useDb, put, remove, setSetting} from "../store.js";
 import {useProducts, priceOf, editionsOf, setMarket, setCards, search, inSet} from "../data.js";
 import {back, go} from "../nav.js";
 import {PlacePicker} from "./add.js";
+import {CameraSheet} from "./camera.js";
 
 // ---------- what's in it ----------
 // what a sealed product is (pack, box, case, other: a tin, a tuck box...) and the single pack of its set, for the
@@ -162,6 +163,7 @@ export function OpeningScreen({id}) {
   const [missed, setMissed] = useState(false);  // (done: putting in a card you missed)
   const [setList, setSetList] = useState(null);
   const [found, setFound] = useState([]);
+  const [cam, setCam] = useState(false);
   const input = useRef(null);
   useEffect(() => {
     if (!box) return;
@@ -186,8 +188,9 @@ export function OpeningScreen({id}) {
   const mine = b.pulls.filter(x => !byPack || x.pack === cur);
   const shown = b.done ? mine.sort((x, y) => (valueOf(y, prods) - valueOf(x, prods)) || x.pid - y.pid) : mine.reverse();
   const save = changes => put("breaks", Object.assign({}, db.breaks.find(x => x.id === b.id), changes));
-  const add = p => {
+  const add = (p, quiet) => {
     const undo = changePull(b.id, {pid: p.id, ed: edFor(b, p), pack: cur}, 1);
+    if (quiet) return;                                  // (from the camera: it says so itself, and stays open)
     toast("Added " + cleanName(p.name) + (byPack ? " to pack " + cur : ""), undo);
     setText("");
     if (input.current) input.current.focus();
@@ -250,8 +253,9 @@ export function OpeningScreen({id}) {
         <button type="button" aria-label="One more pack" disabled=${b.opened >= b.packsIn} onClick=${() => save({opened: Math.min(b.packsIn, b.opened + 1)})}>+</button></div>
         <span class="hint">of ${b.packsIn}${b.packsIn - b.opened ? "; the other " + plural(b.packsIn - b.opened, "pack") + " go back in your collection when you're done" : ""}</span></div>` : null}
     ${b.done && !missed ? html`<p class="hint" style="margin:14px 0 0"><button class="link" type="button" onClick=${() => setMissed(true)}>Put in a card you missed</button></p>` : html`
-    <div class="search" style="margin:14px 0 10px"><${Icon} name="search"/><input class="input" type="search" ref=${input} enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-      autofocus=${missed} placeholder=${everywhere ? "Any card: name or code" : "Card name or number, like 45"} aria-label="Find a card you pulled" value=${text} onInput=${e => setText(e.target.value)}/></div>
+    <div class="search search-with-cam" style="margin:14px 0 10px"><${Icon} name="search"/><input class="input" type="search" ref=${input} enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+      autofocus=${missed} placeholder=${everywhere ? "Any card: name or code" : "Card name or number, like 45"} aria-label="Find a card you pulled" value=${text} onInput=${e => setText(e.target.value)}/>
+      <button class="icon-btn search-cam" type="button" aria-label="Read a pulled card's code with the camera" onClick=${() => setCam(true)}><${Icon} name="camera"/></button></div>
     <p class="hint" style="margin:0 0 10px">${everywhere ? html`Searching every set. <button class="link" type="button" onClick=${() => setEverywhere(false)}>Just ${box ? box.setName : "this set"}</button>`
       : html`Searching ${box ? box.setName : "this set"}. <button class="link" type="button" onClick=${() => setEverywhere(true)}>Search every set</button>`}</p>`}
     ${found.length ? html`<div class="rows pull-found">${found.map(p => html`<button type="button" class="row" key=${p.id} onClick=${() => add(p)} aria-label=${"Add " + cleanName(p.name) + " " + (p.number || "") + " " + (p.rarity || "")}>
@@ -271,7 +275,8 @@ export function OpeningScreen({id}) {
       ${!b.done && !b.pulls.length ? html`<button class="btn btn-quiet" type="button" onClick=${putBack}>Put it back unopened</button>` : null}
       ${b.done ? html`<button class="btn btn-quiet" type="button" onClick=${forget}><${Icon} name="trash"/>Remove this opening</button>` : null}
     </div>
-    ${b.done && b.left && b.left.qty ? html`<p class="hint">${plural(b.left.qty, "pack")} left unopened${b.left.item ? ", back in your collection" : " (Card Vault has no single pack of this set to put back)"}.</p>` : null}`;
+    ${b.done && b.left && b.left.qty ? html`<p class="hint">${plural(b.left.qty, "pack")} left unopened${b.left.item ? ", back in your collection" : " (Card Vault has no single pack of this set to put back)"}.</p>` : null}
+    ${cam ? html`<${CameraSheet} title=${byPack ? "Pack " + cur + ": what you pulled" : "What you pulled"} keepOpen onPick=${p => add(p, true)} onClose=${() => setCam(false)}/>` : null}`;
 }
 const valueOf = (x, prods) => { const p = prods.get(x.pid), pr = p && priceOf(p, x.ed); return pr && pr.m != null ? round2(pr.m * x.qty) : 0; };
 
