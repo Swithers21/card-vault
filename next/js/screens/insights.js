@@ -1,4 +1,4 @@
-// Insights: your cards' biggest movers (today, this week, this month), and the ones worth grading: where a PSA 10
+// Insights: your collection's value over time (value.js), your cards' biggest movers (today, this week, this month), and the ones worth grading: where a PSA 10
 // beats the raw card plus grading by more than you set. Graded prices come from PriceCharting when your key is in
 // Settings (looked up a card a second, the dearest cards first), else an estimate, and it says which.
 import {html, useState, useEffect, useMemo, Icon, Sleeve, money, moneyBig, signed, plural, cleanName, shortRarity, round2} from "../ui.js";
@@ -9,14 +9,15 @@ import {levelFor, levelFee, companyName, onFees} from "../grading.js";
 import {back} from "../nav.js";
 import {GradingView} from "./graders.js";
 import {OpeningsView} from "./opening.js";
+import {ValueView} from "./value.js";
 
-const VIEWS = [["movers", "Biggest movers"], ["worth", "Worth grading"], ["grading", "Grading"], ["openings", "Box openings"]];
+const VIEWS = [["value", "Value over time"], ["movers", "Biggest movers"], ["worth", "Worth grading"], ["grading", "Grading"], ["openings", "Box openings"]];
 export function InsightsScreen({view}) {
-  const v = VIEWS.some(([k]) => k === view) ? view : "movers";
+  const v = VIEWS.some(([k]) => k === view) ? view : "value";
   return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button><h1>Insights</h1></header>
     <div class="seg" role="tablist" aria-label="Insights" style="margin:0 0 18px">${VIEWS.map(([k, l]) => html`<a class="chip" role="tab" style="display:inline-flex;align-items:center;text-decoration:none"
       aria-pressed=${v === k} aria-selected=${v === k} href=${"#/insights/" + k}>${l}</a>`)}</div>
-    ${v === "movers" ? html`<${Movers}/>` : v === "worth" ? html`<${WorthGrading}/>` : v === "openings" ? html`<${OpeningsView}/>` : html`<${GradingView}/>`}`;
+    ${v === "value" ? html`<${ValueView}/>` : v === "movers" ? html`<${Movers}/>` : v === "worth" ? html`<${WorthGrading}/>` : v === "openings" ? html`<${OpeningsView}/>` : html`<${GradingView}/>`}`;
 }
 
 // ---------- biggest movers ----------

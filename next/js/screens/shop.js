@@ -44,7 +44,8 @@ export function ShopScreen() {
       <div class="fact"><b>${moneyBig(thisMonth ? thisMonth.sold : 0)}</b><span>Sold this month</span></div>
       <div class="fact"><b class=${thisMonth && thisMonth.profit < 0 ? "loss" : ""}>${moneyBig(thisMonth ? thisMonth.profit : 0)}</b><span>Profit this month</span></div>
     </div>
-    <div class="btn-row" style="margin:0 0 6px">${stock.length ? html`<button class="btn" type="button" onClick=${() => setListing(true)}><${Icon} name="down"/>List your stock</button>` : null}
+    <div class="btn-row" style="margin:0 0 6px"><a class="btn" href="#/show"><${Icon} name="tag"/>Card show</a>
+      ${stock.length ? html`<button class="btn" type="button" onClick=${() => setListing(true)}><${Icon} name="down"/>List your stock</button>` : null}
       <button class="btn" type="button" onClick=${() => setImporting(true)}>Bring in SortSwift orders</button>
       ${store.sales.length ? html`<button class="btn btn-quiet" type="button" onClick=${() => setExporting(true)}>Export sales</button>` : null}</div>
     <${SparesLink}/>

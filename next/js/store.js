@@ -132,6 +132,23 @@ export function noteWorth(day, value) {
   writeMeta("worth", w);
 }
 
+// the days another device noted the collection's value that this one didn't: kept (each device notes the days it's
+// opened, so the line has every day either was)
+const DAY = /^\d{4}-\d\d-\d\d$/;
+export function takeInWorth(w) {
+  if (!w || typeof w !== "object") return;
+  let add = null;
+  for (const [d, v] of Object.entries(w)) if (DAY.test(d) && typeof v === "number" && isFinite(v) && db.worth[d] == null) (add = add || {})[d] = v;
+  if (!add) return;
+  const all = Object.assign({}, db.worth, add), days = Object.keys(all).sort();
+  while (days.length > 400) delete all[days.shift()];
+  db.worth = all;
+  writeMeta("worth", all);
+  changed();
+}
+// (a day this device noted that the other's copy hasn't got)
+export const worthNewerHere = w => Object.keys(db.worth).some(d => !w || typeof w !== "object" || w[d] == null);
+
 // ---------- for sync.js ----------
 // everything in a store, removals included
 export const everything = store => db[store].concat([...gone[store].values()]);

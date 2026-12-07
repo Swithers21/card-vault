@@ -86,12 +86,14 @@ export async function named(ids) { await ready; return info.ready ? keep(await a
 export function useProducts(ids) {
   const key = ids.join(",");
   const [, force] = useState(0);
+  // (some not here when drawn: drawn again once they are, even when another screen's look-up brought them first)
+  const missing = ids.some(id => !cache.has(id));
   useEffect(() => {
-    if (ids.every(id => cache.has(id))) return;
+    if (ids.every(id => cache.has(id))) { if (missing) force(v => v + 1); return; }
     let live = true;
     products(ids).then(() => live && force(v => v + 1));
     return () => { live = false; };
-  }, [key]);
+  }, [key, missing]);
   return cache;
 }
 

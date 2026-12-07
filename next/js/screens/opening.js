@@ -41,7 +41,7 @@ export function pulledValue(b, prods) {
 // what the packs opened cost: their share of what you paid
 export const paidFor = b => b.paid == null ? null : round2(b.paid * Math.min(b.opened, b.packsIn) / b.packsIn);
 // what it's set against: what you paid, else what it sold for when you opened it (the packs opened's share)
-function against(b) {
+export function against(b) {
   const paid = paidFor(b);
   if (paid != null) return {v: paid, words: "paid"};
   return b.market != null ? {v: round2(b.market * Math.min(b.opened, b.packsIn) / b.packsIn), words: "its price"} : null;
