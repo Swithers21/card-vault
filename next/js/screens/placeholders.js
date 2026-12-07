@@ -45,10 +45,11 @@ function PhPhoto({p, onDone}) {
   return src ? html`<img class="ph-photo" key=${src} src=${src} alt="" decoding="async" onLoad=${onDone} onError=${() => setN(n + 1)}/>`
     : html`<div class="ph-photo ph-stand-in"><b>${p ? cleanName(p.name) : "Card"}</b>${p && p.number ? html`<small>${p.number}</small>` : null}</div>`;
 }
-function Cell({c, prods, where, onDone}) {
-  if (!c.s) return html`<div class="ph-cell ph-blank">${c.blank ? html`<span>${c.blank}</span>` : null}</div>`;
+// (each placeholder in its own fixed spot on the sheet, the size of a cut-out: never pushed bigger by its photo)
+function Cell({c, at, prods, where, onDone}) {
+  if (!c.s) return html`<div class="ph-cell ph-blank" style=${at}>${c.blank ? html`<span>${c.blank}</span>` : null}</div>`;
   const p = c.s.card || prods.get(c.s.center) || null, rarity = rarityOf(p, !!c.s.center);
-  return html`<div class="ph-cell"><div class="ph-card">
+  return html`<div class="ph-cell" style=${at}><div class="ph-card">
     <${PhPhoto} key=${p ? p.id : "-"} p=${p} onDone=${onDone}/>
     ${rarity ? html`<span class="ph-rarity" style=${"font-size:" + rarityPt(rarity) + "pt"}>${rarity}</span>` : null}
     ${p && p.number ? html`<span class="ph-code">${p.number}</span>` : null}
@@ -60,8 +61,8 @@ function Sheet({cells, n, of, title, mirror, paper, prods, onDoneFor}) {
   return html`<section class="ph-sheet" style=${"width:" + inch(P.w) + ";height:" + inch(P.h - 0.02)} aria-label=${"Sheet " + n + " of " + of}>
     ${lines.map(k => html`<i class="ph-cut ph-cut-v" style=${"left:" + inch(left + k * CELL_W)}></i>`)}
     ${lines.map(k => html`<i class="ph-cut ph-cut-h" style=${"top:" + inch(top + k * CELL_H)}></i>`)}
-    <div class="ph-grid" style=${"left:" + inch(left) + ";top:" + inch(top) + ";width:" + inch(3 * CELL_W) + ";height:" + inch(3 * CELL_H)}>
-      ${cells.map((c, i) => html`<${Cell} key=${i} c=${c} prods=${prods} where=${!mirror} onDone=${onDoneFor(n + ":" + i + ":" + (c.s ? c.s.key : ""))}/>`)}</div>
+    ${cells.map((c, i) => html`<${Cell} key=${i} c=${c} prods=${prods} where=${!mirror} onDone=${onDoneFor(n + ":" + i + ":" + (c.s ? c.s.key : ""))}
+      at=${"left:" + inch(left + (i % 3) * CELL_W) + ";top:" + inch(top + Math.floor(i / 3) * CELL_H) + ";width:" + inch(CELL_W) + ";height:" + inch(CELL_H)}/>`)}
     <span class="ph-side ph-side-l" style=${"width:" + inch(P.h) + ";left:" + inch(left / 2)}>${title}</span>
     <span class="ph-side ph-side-r" style=${"width:" + inch(P.h) + ";left:" + inch(P.w - left / 2)}>${mirror ? "Binder page " + n : "Sheet " + n + " of " + of}</span>
   </section>`;

@@ -597,10 +597,9 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .ph-cut{position:absolute;display:block}
 .ph-cut-v{top:0;bottom:0;border-left:.6pt dashed #a3a7ad}
 .ph-cut-h{left:0;right:0;border-top:.6pt dashed #a3a7ad}
-.ph-grid{position:absolute;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
-.ph-cell{position:relative;padding:.0175in}
+.ph-cell{position:absolute;box-sizing:border-box;padding:.0175in;overflow:hidden}
 .ph-card{position:relative;width:100%;height:100%;overflow:hidden;border-radius:.045in;background:#d9dce1}
-.ph-photo{display:block;width:100%;height:100%;object-fit:cover}
+.ph-photo{position:absolute;left:0;top:0;display:block;width:100%;height:100%;object-fit:cover}
 .ph-stand-in{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.06in;padding:.25in;text-align:center;
   background:linear-gradient(160deg,#eef0f3,#d3d7dd);color:#2a2e35}
 .ph-stand-in b{font-size:13pt;line-height:1.2}
