@@ -264,7 +264,8 @@ export function BinderSheet({list, onClose, onArrange}) {
           <button type="button" class="chip" aria-pressed=${list.view === "flip"} onClick=${() => setView("flip")}>Flip like a binder</button></div></div>
       ${list.view === "flip" ? html`${swatches("binder", "Binder", BINDER_COLOURS, look.binder)}${swatches("page", "Pages", PAGE_COLOURS, look.page)}${swatches("sleeve", "Sleeves", SLEEVE_COLOURS, look.sleeve)}` : null}
       <button class="btn btn-ink" type="button" onClick=${onArrange}><${Icon} name="binder"/>Arrange the pockets</button>
-      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket. Tap a pack art and Copy to paste it in more pockets.</p>
+      <a class="btn" href=${"#/print/" + list.id} onClick=${onClose}><${Icon} name="print"/>Print placeholders</a>
+      <p class="hint">Put the cards in your binder's order, and add pack art, extra copies of a card (a field center to decorate with, say) or an empty spot anywhere. Drag a card where it goes (on a phone, hold it first), or tap it and then its pocket. Tap a pack art and Copy to paste it in more pockets. Print placeholders: card-sized stand-ins for the pockets, each card's photo with its rarity and number, in this order.</p>
       ${(list.skip || []).length ? html`<button class="btn btn-quiet" type="button" onClick=${() => { toast("Put back " + plural(list.skip.length, "card"), put("lists", Object.assign({}, list, {skip: []}))); onClose(); }}>Put back ${plural(list.skip.length, "left-out card")}</button>` : null}
       ${list.layout ? html`<button class="btn btn-quiet" type="button" onClick=${reset}>Back to the set's order</button>
         <p class="hint">Every card in number order again, without the pack art and empty spots.</p>` : null}
