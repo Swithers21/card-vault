@@ -3,6 +3,7 @@
 // many and by rarity, under headings that fold away. Tap the order you're in again to turn it round.
 import {html, useState, useMemo, useEffect, Icon, Sleeve, Spark, CardGrid, money, moneyBig, signed, plural, cleanName, shortRarity, today} from "../ui.js";
 import {useDb, noteWorth, setSetting} from "../store.js";
+import {WrappedBanner} from "./wrapped.js";
 import {useProducts, priceOf, copyValue, condFactor, useDataInfo, bySet, setOf, setDateOf, inSet, rarityRank} from "../data.js";
 import {go} from "../nav.js";
 import {useSync, signIn} from "../sync.js";
@@ -126,7 +127,7 @@ export function CardsScreen() {
   const sync = useSync();
   const head = html`<header class="top"><h1>Collection</h1>
     ${sync.state === "paused" ? html`<button class="chip" type="button" onClick=${() => signIn()} title="Sync is paused: sign in to Google again">Sync paused</button>` : null}
-    ${owned.length ? html`<a class="icon-btn" href="#/insights" aria-label="Insights: movers and grading"><${Icon} name="chart"/></a>` : null}
+    ${owned.length ? html`<a class="icon-btn" href="#/insights" aria-label="Insights: value over time, movers and grading"><${Icon} name="chart"/></a>` : null}
     ${owned.length ? html`<button class="icon-btn" type="button" aria-label="Find in your cards" aria-pressed=${find != null} onClick=${() => setFind(find == null ? "" : null)}><${Icon} name="search"/></button>` : null}
     ${owned.length ? html`<a class="icon-btn roomy-only" href="#/scans" aria-label="Add photos from scans"><${Icon} name="camera"/></a>` : null}
     <a class="icon-btn" href="#/add" aria-label="Add cards"><${Icon} name="plus"/></a>
@@ -136,9 +137,10 @@ export function CardsScreen() {
   return html`${head}
     <section class="worth" aria-label="What your collection is worth">
       <div class="worth-value">${moneyBig(worth.now)}</div>
-      <${Spark} points=${history} label="Your collection's value over time"/>
+      <a class="spark-link" href="#/insights/value" aria-label="Your collection's value over time"><${Spark} points=${history} label="Your collection's value over time"/></a>
       <div class="worth-sub">${plural(worth.copies, "card")}${worth.change != null && Math.abs(worth.change) >= 0.01 ? html` · <b class=${worth.change > 0 ? "gain" : "loss"}>${signed(worth.change)}</b> this week` : null}</div>
     </section>
+    <${WrappedBanner}/>
     ${best && best.p ? html`<a class="trophy" href=${"#/card/" + best.p.id + "?copy=" + best.item.id}>
       <${Sleeve} p=${best.p} eager/>
       <div><div class="trophy-label">Your best card</div><div class="trophy-name">${cleanName(best.p.name)}</div>

@@ -380,6 +380,13 @@ function deckStatus(D, d, have) {
 const deckHead = d => ({i: d.i, key: d.key, f: d.f, type: d.type, event: d.event, place: d.place, date: d.date, src: d.src, ref: d.ref});
 
 const handlers = {
+  // every card number there is ("CORI-EN001"), once each: for matching what the camera reads to a real one
+  codes: () => {
+    const out = new Set(), c = C.cards;
+    // (only what's shaped like a code, a set's letters, a dash and the card's place: not "N/A" and the like)
+    for (let r = 0; r < c.id.length; r++) if ((c.kind[r] & 3) !== 1 && c.num[r]) { const n = String(c.num[r]).toUpperCase(); if (/^[A-Z0-9]{2,5}-[A-Z0-9]{2,7}$/.test(n)) out.add(n); }
+    return [...out];
+  },
   // every deck with how much of it your cards make: {generated, formats, decks}
   decks: async ({owned}) => {
     const D = await loadDecks(), have = ownedByGroup(owned);

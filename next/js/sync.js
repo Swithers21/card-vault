@@ -6,7 +6,7 @@
 // Signing in uses the website's sign-in page (../oauth.html), shared with the first Card Vault: one sign-in serves both.
 // Google's sign-in lasts an hour; when it runs out, Card Vault signs back in by itself (see "signing back in by itself").
 import {useState, useEffect} from "./ui.js";
-import {everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, newerHere, onEdit} from "./store.js";
+import {db, everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, newerHere, takeInWorth, worthNewerHere, onEdit} from "./store.js";
 import {toSend, sent, toFetch, fetched, toTrash, trashDone} from "./photos.js";
 
 const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (from ../config.js; not a secret)
@@ -240,6 +240,10 @@ export function syncNow() {
         if (newerHere(remote.settings)) changedThere = true;
       }
       out.settings = sharedSettings();
+      // (the collection's value day by day: both devices' days)
+      if (remote) takeInWorth(remote.worth);
+      if (worthNewerHere(remote && remote.worth)) changedThere = true;
+      out.worth = db.worth;
       const fileId = changedThere ? await upload(t, id, out) : id;
       await fetchPhotos(t);
       await trashPhotos(t);

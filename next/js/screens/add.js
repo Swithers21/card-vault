@@ -4,6 +4,7 @@ import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, label
 import {db, useDb, put, setSetting} from "../store.js";
 import {search, priceOf, editionsOf, CONDITIONS, useDataInfo} from "../data.js";
 import {back} from "../nav.js";
+import {CameraSheet} from "./camera.js";
 
 // Where a copy is kept: a drop-down of every place written on your copies (the collection's and the shop's), A to Z,
 // with "Add a new place" to write one in (one written the same as a place you have, in other capitals, is that place).
@@ -53,6 +54,7 @@ export function AddScreen({q}) {
   const [res, setRes] = useState({sets: [], items: []});
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState(null);
+  const [cam, setCam] = useState(false);
   const info = useDataInfo();
   const forShop = q.get("to") === "shop";
   useEffect(() => {
@@ -66,9 +68,10 @@ export function AddScreen({q}) {
   return html`
     <header class="top"><button class="icon-btn back" type="button" onClick=${() => back(forShop ? "shop" : "cards")} aria-label="Back"><${Icon} name="back"/></button>
       <h1>${forShop ? "Add to shop stock" : "Add cards"}</h1></header>
-    <div class="search" style="margin:4px 0 18px"><${Icon} name="search"/>
+    <div class="search search-with-cam" style="margin:4px 0 18px"><${Icon} name="search"/>
       <input class="input" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus
-        placeholder="Card name or code, like CORI-EN001" aria-label="Card name or code" value=${text} onInput=${e => setText(e.target.value)}/></div>
+        placeholder="Card name or code, like CORI-EN001" aria-label="Card name or code" value=${text} onInput=${e => setText(e.target.value)}/>
+      <button class="icon-btn search-cam" type="button" aria-label="Read a card's code with the camera" onClick=${() => setCam(true)}><${Icon} name="camera"/></button></div>
     ${!info.ready ? html`<p class="hint">${info.error ? "The card list couldn't load (" + info.error + "). Check the connection and reopen Card Vault." : "Loading the card list…"}</p>` : null}
     ${res.sets.length ? html`<div class="seg" style="margin:0 0 16px">${res.sets.map(s => html`<a class="chip" style="display:inline-flex;align-items:center;text-decoration:none" href=${"#/new-set/set?code=" + encodeURIComponent(s.code) + "&id=" + s.id}>${s.code}: ${s.name}</a>`)}</div>` : null}
     ${text.trim() && !busy && info.ready && !res.items.length ? html`<p class="hint">Nothing matches “${text.trim()}”. Try fewer words, or the code under the card's picture.</p>` : null}
@@ -79,7 +82,8 @@ export function AddScreen({q}) {
         <div class="tile-meta"><div class="tile-name">${cleanName(p.name)}</div>
           <div class="tile-sub">${(p.number || p.setCode) + " · " + labelOf(p)}</div><div class="tile-price">${money(priceOf(p)?.m)}</div></div></button>`)}
     </div>
-    ${pick ? html`<${AddSheet} p=${pick} forShop=${forShop} onClose=${() => setPick(null)}/>` : null}`;
+    ${pick ? html`<${AddSheet} p=${pick} forShop=${forShop} onClose=${() => setPick(null)}/>` : null}
+    ${cam ? html`<${CameraSheet} title=${forShop ? "Add to shop stock" : "Add a card"} onPick=${p => setPick(p)} onClose=${() => setCam(false)}/>` : null}`;
 }
 
 // how many, which edition, what condition, where: then into the collection (or the shop's stock)

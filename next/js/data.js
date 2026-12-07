@@ -80,18 +80,23 @@ export async function deckFor(key, owned) {
 }
 // the tournament decks a card is played in, and how many of it you have (worker.js: decksWith)
 export async function decksWith(id, owned) { await ready; if (!info.ready) throw new Error(info.error || "no card data yet"); return ask("decksWith", {id, owned}); }
+// every card number there is, once each (worker.js: codes); kept after the first ask
+let codesP = null;
+export const allCodes = () => codesP || (codesP = ready.then(() => info.ready ? ask("codes", {}) : []).then(l => new Set(l), e => { codesP = null; throw e; }));
 export async function named(ids) { await ready; return info.ready ? keep(await ask("named", {ids})) : []; }
 
 // The products for these ids, once they're here: a Map, empty until then
 export function useProducts(ids) {
   const key = ids.join(",");
   const [, force] = useState(0);
+  // (some not here when drawn: drawn again once they are, even when another screen's look-up brought them first)
+  const missing = ids.some(id => !cache.has(id));
   useEffect(() => {
-    if (ids.every(id => cache.has(id))) return;
+    if (ids.every(id => cache.has(id))) { if (missing) force(v => v + 1); return; }
     let live = true;
     products(ids).then(() => live && force(v => v + 1));
     return () => { live = false; };
-  }, [key]);
+  }, [key, missing]);
   return cache;
 }
 

@@ -19,6 +19,8 @@ import {OpeningScreen} from "./screens/opening.js";
 import {SparesScreen} from "./screens/spares.js";
 import {DecksScreen, DeckScreen} from "./screens/decks.js";
 import {PrintScreen} from "./screens/placeholders.js";
+import {ShowScreen} from "./screens/show.js";
+import {WrappedScreen, wrappedYears} from "./screens/wrapped.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
 
@@ -29,7 +31,7 @@ const parse = () => {
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", print: "sets"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", print: "sets", show: "shop", wrapped: "cards"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -67,6 +69,8 @@ function Screen({r}) {
     case "decks": return html`<${DecksScreen} view=${r.a}/>`;
     case "deck": return html`<${DeckScreen} id=${r.a}/>`;
     case "print": return html`<${PrintScreen} id=${r.a}/>`;
+    case "show": return html`<${ShowScreen}/>`;
+    case "wrapped": return html`<${WrappedScreen} year=${r.a}/>`;
     default: return html`<${CardsScreen}/>`;
   }
 }
@@ -113,6 +117,8 @@ export function SettingsScreen() {
     <section class="section-h"><h2>Text size</h2></section>
     <div class="seg" role="group" aria-label="Text size">${TEXT.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.text || "normal") === k} onClick=${() => pick("text", k)}>${l}</button>`)}</div>
     <p class="hint">Colours and text size are kept on this device only.</p>
+    <section class="section-h"><h2>Card Vault Wrapped</h2></section>
+    <div class="btn-row">${wrappedYears(store.items).map(y => html`<a class="btn" href=${"#/wrapped/" + y}>Your ${y} in cards</a>`)}</div>
     <${SyncSection}/>
     <${PcSection}/>
     <${GradingSection}/>
