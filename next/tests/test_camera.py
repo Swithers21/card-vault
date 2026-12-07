@@ -78,6 +78,24 @@ class Camera(unittest.TestCase):
         self.assertTrue(any(f.startswith("tesseract-core-") and f.endswith(".wasm") for f in reader), reader)
         self.assertEqual([u for u in self.asked if not u.startswith(self.url.split("/next/")[0]) and "tcgplayer-cdn" not in u], [])
 
+    def test_not_sure(self):
+        # (a code that reads as near one real code as another, a digit short: both their printings, to choose from)
+        page = self.page(self.browser, "#/add")
+        page.click(".search-cam")
+        page.wait_for_selector(".cam-nocam")
+        unsure = os.path.join(self.dir, "unsure.jpg")
+        fake_card.on_table(fake_card.card("CORI-EN02")).save(unsure, quality=88)
+        page.set_input_files(".cam-photo input", unsure)
+        page.wait_for_selector(".cam-result b.num", timeout=60000)
+        self.assertIn("Couldn't be sure of the code. Is it one of these?", page.inner_text(".cam-result"))
+        self.assertEqual(sorted(page.inner_text(".cam-result b.num").split(" or ")), ["CORI-EN002", "CORI-EN020"])
+        picks = [" ".join(t.split()) for t in page.locator(".cam-pick").all_inner_texts()]
+        self.assertEqual(len(picks), 3)
+        self.assertTrue(any(p.startswith("Other Monster CORI-EN020") for p in picks), picks)
+        page.locator(".cam-pick", has_text="Other Monster").click()
+        page.wait_for_selector(".sheet #addTitle")
+        self.assertIn("CORI-EN020", page.inner_text(".sheet"))
+
     def test_nothing_to_read(self):
         page = self.page(self.browser, "#/add")
         page.click(".search-cam")

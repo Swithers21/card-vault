@@ -3,10 +3,8 @@
 // Used to add a card, and at a card show for the stack (where it stays open for the next card).
 import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, labelOf} from "../ui.js";
 import {search, allCodes, priceOf} from "../data.js";
-import {reader, readerLoaded, guided, onPhoto, readCard, endsOf} from "../cardread.js";
+import {reader, readerLoaded, guided, onPhoto, readCard} from "../cardread.js";
 
-let ends = null, endsFor = null;
-const endsNow = known => { if (endsFor !== known) { ends = endsOf(known); endsFor = known; } return ends; };
 const imageOf = file => new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(u), 1000); }; im.onerror = () => no(new Error("not a picture")); im.src = u; });
 
 export function CameraSheet({title, onPick, onClose, keepOpen}) {
@@ -39,11 +37,13 @@ export function CameraSheet({title, onPick, onClose, keepOpen}) {
     setPhase("reading"); setNote("");
     try {
       const known = await allCodes();
-      const {code} = await readCard(card, known, endsNow(known));
-      if (!code) { setPhase("none"); return; }
-      const r = await search(code, {limit: 40, cards: true});
-      const items = r.items.filter(p => String(p.number || "").toUpperCase() === code);
-      setFound({code, items});
+      // (the code; or, when the reading couldn't be sure, the two or three it's nearest)
+      const {code, maybe} = await readCard(card, known);
+      const codes = code ? [code] : maybe || [];
+      if (!codes.length) { setPhase("none"); return; }
+      const items = [];
+      for (const c of codes) { const r = await search(c, {limit: 40, cards: true}); items.push(...r.items.filter(p => String(p.number || "").toUpperCase() === c)); }
+      setFound({code: codes.join(" or "), items, sure: !!code});
       setPhase(items.length ? "found" : "none");
     } catch (e) { setNote("The reader couldn't start (" + (e.message || e) + "). It loads again when you're online."); setPhase("none"); }
   };
@@ -87,9 +87,9 @@ export function CameraSheet({title, onPick, onClose, keepOpen}) {
       ${phase === "none" ? html`<div class="cam-result"><b>Couldn't read a code${found ? ": " + found.code + " isn't a card" : ""}.</b>
         <span>${note || "Fill the outline with the card, hold it flat and steady in good light, and try again."}</span>
         <div class="btn-row"><button class="btn btn-ink" type="button" onClick=${back}>Try again</button><button class="btn btn-quiet" type="button" onClick=${onClose}>Type it instead</button></div></div>` : null}
-      ${phase === "found" ? html`<div class="cam-result"><b class="num">${found.code}</b><span>${found.items.length > 1 ? "Which one is it?" : "Is this it?"}</span>
+      ${phase === "found" ? html`<div class="cam-result"><b class="num">${found.code}</b><span>${!found.sure ? "Couldn't be sure of the code. Is it one of these?" : found.items.length > 1 ? "Which one is it?" : "Is this it?"}</span>
         <div class="rows cam-picks">${found.items.map(p => { const pr = priceOf(p); return html`<button type="button" class="row cam-pick" key=${p.id} onClick=${() => pick(p)}>
-          <span class="cam-pick-pic"><${Sleeve} p=${p}/></span><span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${labelOf(p)}</div></span>
+          <span class="cam-pick-pic"><${Sleeve} p=${p}/></span><span><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${found.sure ? labelOf(p) : String(p.number || "").toUpperCase() + " · " + labelOf(p)}</div></span>
           <span class="row-end num">${pr ? money(pr.m) : "–"}</span></button>`; })}</div>
         <div class="btn-row"><button class="btn btn-quiet" type="button" onClick=${back}>Not it: try again</button></div></div>` : null}
     </div>
