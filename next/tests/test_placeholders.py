@@ -6,7 +6,9 @@ Run: python -m unittest discover -s next/tests
 """
 import base64
 import re
+import struct
 import unittest
+import zlib
 
 from test_next import site, sync_playwright, price
 
@@ -21,6 +23,17 @@ LIST = "{id: 'cori', kind: 'set', setId: 1, code: 'CORI', name: 'Chaos Origins',
 # the binder: pack art first, the 11 cards, an empty spot
 LAYOUT = "{layout: ['pack:120:aa', 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 'gap:bb']}"
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
+def png(w, h):
+    """A plain grey picture w x h: the shape of TCGplayer's card photos (686 x 1000), narrower than a placeholder."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    rows = b"".join(b"\x00" + b"\x90" * w for _ in range(h))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+CARD_PHOTO = png(686, 1000)
 
 
 @unittest.skipIf(sync_playwright is None, "Playwright isn't installed")
@@ -38,13 +51,15 @@ class Placeholders(unittest.TestCase):
         cls.stop()
 
     def open(self, extra=LAYOUT, items=(), hash_="#/print/cori", photo=None):
-        """photo: the one product id TCGplayer has a photo of (none otherwise)."""
+        """photo: the one product id TCGplayer has a photo of (none otherwise); "all": every one, card-shaped."""
         ctx = self.browser.new_context(viewport={"width": 390, "height": 844})
         self.addCleanup(ctx.close)
         self.photos = []
         def answer(r):
             self.photos.append(r.request.url)
-            if photo and "/product/%d_" % photo in r.request.url:
+            if photo == "all":
+                r.fulfill(status=200, body=CARD_PHOTO, content_type="image/png")
+            elif photo and "/product/%d_" % photo in r.request.url:
                 r.fulfill(status=200, body=PNG, content_type="image/png")
             else:
                 r.fulfill(status=404, body="")
@@ -96,6 +111,28 @@ class Placeholders(unittest.TestCase):
         self.assertIn("https://tcgplayer-cdn.tcgplayer.com/product/100_in_1000x1000.jpg", self.photos)
         page.wait_for_function("document.querySelectorAll('.ph-stand-in').length === 11")
         self.assertIn("Card 1\nCORI-EN001", page.locator(".ph-stand-in").first.inner_text())
+
+    def test_card_photos_keep_to_the_grid(self):
+        # (a photo the shape of a real card is taller for its width than a placeholder: cut to fit, never pushing its
+        # row taller, so all nine fit their 3 x 3 grid, on the screen and printed)
+        page = self.open(extra="{layout: [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110]}", photo="all")
+        page.wait_for_function("[...document.querySelectorAll('.ph-sheet')[0].querySelectorAll('img.ph-photo')].filter(i => i.complete && i.naturalWidth === 686).length === 9")
+        for media in ("screen", "print"):
+            page.emulate_media(media=media)
+            boxes = page.evaluate("""(() => { const s = document.querySelectorAll('.ph-sheet')[0]; s.style.transform = 'none';
+              const o = s.getBoundingClientRect();
+              return [...s.querySelectorAll('.ph-cell')].map(c => { const r = c.getBoundingClientRect(), i = c.querySelector('img').getBoundingClientRect();
+                return [(r.left - o.left) / 96, (r.top - o.top) / 96, r.width / 96, r.height / 96, i.height / 96]; }); })()""")
+            self.assertEqual(len(boxes), 9, media)
+            for n, (x, y, w, h, img) in enumerate(boxes):
+                self.assertAlmostEqual(x, 0.47 + (n % 3) * 2.52, places=2, msg=(media, n))
+                self.assertAlmostEqual(y, 0.2425 + (n // 3) * 3.505, places=2, msg=(media, n))
+                self.assertAlmostEqual(w, 2.52, places=2, msg=(media, n))
+                self.assertAlmostEqual(h, 3.505, places=2, msg=(media, n))
+                self.assertAlmostEqual(img, 3.47, places=2, msg=(media, n))     # (inside its cut lines)
+        page.emulate_media(media="screen")
+        pdf = page.pdf(prefer_css_page_size=True, print_background=True)
+        self.assertEqual(len(re.findall(rb"/Type\s*/Page[^s]", pdf)), 2)
 
     def test_just_the_ones_still_needed(self):
         # (cards 1 and 3 in; card 4 only as shop stock, so still needed in the binder)
