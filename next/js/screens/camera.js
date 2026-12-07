@@ -72,7 +72,7 @@ export function CameraSheet({title, onPick, onClose, keepOpen}) {
   return html`<div class="cam" role="dialog" aria-modal="true" aria-label=${title}>
     <div class="cam-view" ref=${view}>
       <video class="cam-video" ref=${video} playsinline muted autoplay aria-hidden="true"></video>
-      ${phase !== "nocam" ? html`<div class="cam-guide" ref=${guide} aria-hidden="true"><i></i><i></i><i></i><i></i></div>` : null}
+      ${phase === "starting" || stream.current ? html`<div class="cam-guide" ref=${guide} aria-hidden="true"><i></i><i></i><i></i><i></i></div>` : null}
       ${phase === "nocam" ? html`<div class="cam-nocam"><b>The camera isn't available here.</b><span>Take a photo of the card (just the one, filling most of the photo) and choose it.</span></div>` : null}
     </div>
     <div class="cam-top"><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close the camera"><${Icon} name="close"/></button><h2>${title}</h2></div>
