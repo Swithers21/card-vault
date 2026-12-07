@@ -178,6 +178,16 @@ class Placeholders(unittest.TestCase):
         self.assertEqual(page.evaluate("window.printed"), 1)
         self.assertEqual(page.locator(".ph-stand-in").count(), 11)
 
+    def test_a_checklist_of_your_own(self):
+        # (a checklist like every chibi card: cards from anywhere, by name; each one's whole number on its label)
+        page = self.open(hash_="#/sets")
+        page.evaluate("() => window.cvn.store.put('lists', {id: 'chibi', kind: 'custom', name: 'Chibi Cards', pids: [104, 100, 110], added: '2026-12-01'})")
+        page.evaluate("location.hash = '#/print/chibi'")
+        page.wait_for_function("document.querySelectorAll('.ph-cell').length === 3")
+        self.assertEqual(self.cells(page), ["Common | CORI-EN001", "Quarter Century Secret Rare | CORI-EN011", "Ultra Rare | CORI-EN005"])
+        self.assertEqual(self.sides(page), ["Chibi Cards", "Binder page 1"])
+        self.assertIn("For the pockets of your Chibi Cards binder", page.inner_text(".ph-intro"))
+
     def test_from_the_binder_sheet(self):
         page = self.open(hash_="#/set/cori")
         page.wait_for_selector(".pocket")
