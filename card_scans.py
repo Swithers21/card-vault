@@ -485,7 +485,7 @@ def write_index(out_dir, idx):
 
 def tidy_folder(out_dir, idx):
     """Pictures no card uses any more are removed."""
-    used = {v["f"] for v in idx["scans"].values()} | {"index.json", "en.json"}
+    used = {v["f"] for v in idx["scans"].values()} | {"index.json", "en.json", CT_FILE}
     removed = 0
     for f in os.listdir(out_dir):
         if f not in used and not f.endswith(".tmp"):
@@ -850,6 +850,19 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
         stopped = str(err) + "; the rest wait for the next run"
     except (IOError, ValueError) as err:
         stopped = "Yugipedia didn't answer (%s); the rest wait for the next run" % err
+    # (what Yugipedia hasn't, field center cards above all: CardTrader's catalog, with your CardTrader token)
+    token = os.environ.get("CARDTRADER_TOKEN", "").strip()
+    ct_line = "CardTrader: no token set up (the CARDTRADER_TOKEN secret), skipped"
+    if token:
+        ct_note = []
+        try:
+            g, nb = cardtrader_pass(token, idx, en_products, out_dir, min(web.deadline, time.time() + CT_MINUTES * 60), ct_note)
+            ct_line = "CardTrader: %d new pictures (%d by TCGplayer's number); %s" % (g, nb, "; ".join(ct_note) or "nothing to look for")
+        except Blocked as err:
+            ct_line = "CardTrader: " + str(err)
+        except (IOError, ValueError) as err:
+            ct_line = "CardTrader didn't answer (%s); tried again next run" % err
+        write_index(out_dir, idx)
     if stopped:
         todo = []
     max_downloads = max(0, max_downloads - en_got)
@@ -931,6 +944,7 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
     write_js(market_file, m_head, "OCG_MARKET", market)
     if cards is not None:
         write_js(cards_file, c_head, "OCG_CARDS", cards)
+    say(ct_line)
     if misc:
         say(center_pages_line(misc, sum(1 for k in idx["scans"] if k.startswith("center|")) - centers_before))
     if why:
@@ -941,6 +955,190 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
            en_got, en_missed, n_english, max(0, len(en_todo) - en_got - en_missed),
            ", %d unused removed" % removed if removed else "", "; " + stopped if stopped else "", web.requests))
     return 0
+
+
+# ------------------------------------------------------------------ CardTrader: what Yugipedia hasn't
+# CardTrader's catalog (its "blueprints") has field center cards, with a picture and, often, TCGplayer's number for the
+# same thing. Read with the token from your CardTrader account (a GitHub secret, CARDTRADER_TOKEN): only ever read, never
+# anything bought, sold or listed. Its catalog is read a few expansions a night and kept in card-scans/cardtrader.json.
+CARDTRADER = "https://api.cardtrader.com/api/v2"
+CT_PAUSE = 1.0           # (seconds between requests to CardTrader)
+CT_READS = 150           # (expansions read a run)
+CT_FRESH_DAYS = 90       # (an expansion read again after this long)
+CT_MINUTES = 5           # (the most of a run CardTrader gets)
+CT_FILE = "cardtrader.json"
+CT_KEEP = re.compile(r"field cent(er|re)|\btoken\b", re.I)    # (the catalog's things kept: field center cards, tokens)
+
+
+class CardTrader:
+    """CardTrader's API, read only: the token goes in the Authorization header to CardTrader's API and nowhere else (never
+    in an address, never to a picture's host, never in the log)."""
+
+    def __init__(self, token, deadline):
+        self.token = token
+        self.deadline = deadline
+        self.last = 0.0
+        self.requests = 0
+
+    def time_left(self):
+        return self.deadline - time.time()
+
+    def _open(self, url, auth, accept, limit):
+        wait = self.last + CT_PAUSE - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        self.last = time.time()
+        self.requests += 1
+        headers = {"User-Agent": USER_AGENT, "Accept": accept}
+        if auth:
+            headers["Authorization"] = "Bearer " + self.token
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as res:
+                return res.read(limit + 1)
+        except urllib.error.HTTPError as err:
+            if auth and err.code in (401, 403):
+                raise Blocked("CardTrader didn't accept the token (HTTP %d): make a new one in CardTrader's settings and "
+                              "put it in the CARDTRADER_TOKEN secret" % err.code)
+            if err.code == 429:
+                raise Blocked("CardTrader asked to slow down (HTTP 429)")
+            raise IOError("HTTP %d" % err.code)
+        except (urllib.error.URLError, OSError) as err:
+            raise IOError(str(err)[:120])
+
+    def get(self, path, **params):
+        url = CARDTRADER + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        return json.loads(self._open(url, True, "application/json", 80_000_000).decode("utf-8", "replace"))
+
+    def picture(self, url):
+        return self._open(url, False, "image/*", PICTURE_MOST)
+
+
+def read_ct(out_dir):
+    try:
+        with open(os.path.join(out_dir, CT_FILE), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        data = {}
+    return {"v": 1, "game": data.get("game"), "read": dict(data.get("read") or {}), "items": dict(data.get("items") or {})}
+
+
+def write_ct(out_dir, data):
+    path = os.path.join(out_dir, CT_FILE)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(data, handle, separators=(",", ":"), sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def ct_read_catalog(ct, data, wanted_sets, note):
+    """Reads more of CardTrader's Yu-Gi-Oh! catalog into `data`: the expansions not read yet (or not lately), those a
+    field center card we're after is from first, then the newest. Returns how many were read."""
+    if not data.get("game"):
+        games = ct.get("/games")
+        games = games.get("array", games) if isinstance(games, dict) else games
+        data["game"] = next((g.get("id") for g in games or [] if "yugioh" in loose(str(g.get("name") or "") + str(g.get("display_name") or ""))), None)
+        if not data["game"]:
+            note.append("no Yu-Gi-Oh! in CardTrader's games")
+            return 0
+    exps = ct.get("/expansions")
+    exps = [e for e in (exps if isinstance(exps, list) else []) if e.get("game_id") == data["game"] and e.get("id")]
+    wanted = {loose(w) for w in wanted_sets if w}
+    due = [e for e in exps if days_since(data["read"].get(str(e["id"]))) >= CT_FRESH_DAYS]
+    due.sort(key=lambda e: (0 if any(w and (w in loose(e.get("name")) or loose(e.get("name")) in w) for w in wanted)
+                            or re.search(r"promo|judge|token|premiere", str(e.get("name") or ""), re.I) else 1, -int(e["id"])))
+    n = 0
+    for e in due[:CT_READS]:
+        if ct.time_left() < 30:
+            break
+        bps = ct.get("/blueprints/export", expansion_id=e["id"])
+        for b in bps if isinstance(bps, list) else []:
+            name = str(b.get("name") or "")
+            if b.get("id") and b.get("image_url") and CT_KEEP.search(name):
+                data["items"][str(b["id"])] = [name, str(b["image_url"]), str(e.get("name") or ""), str(b.get("tcg_player_id") or "")]
+        data["read"][str(e["id"])] = today()
+        n += 1
+    note.append("%d of %d expansions read" % (len(data["read"]), len(exps)))
+    return n
+
+
+def ct_match(data, kind, name, pid, group):
+    """The catalog's picture of a token or field center card: (blueprint id, its picture, similar). By TCGplayer's number,
+    the same thing; else, for a field center card, by its name ("Justice Hunters: "Yummy★Snatchy" Field Center Card"), the
+    same thing when its set matches too, a similar photo when not."""
+    for bid, (bname, img, exp, tcg) in data["items"].items():
+        if tcg and tcg == str(pid):
+            return bid, img, 0
+    if kind != "center":
+        return None
+    keys = name_keys(center_card(name))
+    if not keys or len(keys[0]) < 3:
+        return None
+    sets = [loose(x) for x in center_sets(name, group)]
+    hits = []
+    for bid, (bname, img, exp, tcg) in data["items"].items():
+        flat = loose(bname)
+        if "fieldcent" in flat and any(k in flat for k in keys):
+            same_set = any(x and (x in flat or x == loose(exp)) for x in sets)
+            hits.append((0 if same_set else 1, len(bname), bid, img))
+    if not hits:
+        return None
+    hits.sort()
+    return hits[0][2], hits[0][3], hits[0][0]
+
+
+def cardtrader_pass(token, idx, en_products, out_dir, deadline, note):
+    """Pictures from CardTrader's catalog for the field center cards (and tokens Yugipedia hasn't) still without one: (new
+    pictures, how many matched by TCGplayer's number)."""
+    ct = CardTrader(token, deadline)
+    data = read_ct(out_dir)
+    want = []
+    for pid, kind, name, number, rarity, photo, day, group in sorted(en_products, key=lambda t: t[5]):
+        key = english_key(kind, name, number, rarity)
+        if key in idx["scans"] or not (kind == "center" or key in idx["miss"]):
+            continue
+        want.append((key, kind, name, pid, group))
+    got = by_number = 0
+    try:
+        if want:
+            ct_read_catalog(ct, data, [s for _, kind, name, _, group in want for s in center_sets(name, group)], note)
+        done = set()
+        for key, kind, name, pid, group in want:
+            if key in done or key in idx["scans"] or ct.time_left() < 15:
+                continue
+            m = ct_match(data, kind, name, pid, group)
+            if not m:
+                continue
+            bid, img, similar = m
+            src = "cardtrader:" + bid
+            kept = next((v for v in idx["scans"].values() if v.get("src") == src), None)
+            if kept:
+                idx["scans"][key] = {"f": kept["f"], "src": src, "t": today(), "en": 1, "similar": similar}
+            else:
+                url = urllib.parse.urljoin("https://www.cardtrader.com/", img)
+                if not url.startswith("https://"):
+                    continue
+                try:
+                    body = ct.picture(url)
+                except IOError:
+                    continue
+                if len(body) > PICTURE_MOST or not (body.startswith(b"\x89PNG") or body.startswith(b"\xff\xd8") or body[8:12] == b"WEBP"):
+                    continue
+                small = shrink(body)
+                ext = "jpg" if small or body.startswith(b"\xff\xd8") else "png" if body.startswith(b"\x89PNG") else "webp"
+                file = "ct-%s.%s" % (re.sub(r"[^0-9]", "", bid)[:12] or "x", ext)
+                path = os.path.join(out_dir, file)
+                with open(path + ".tmp", "wb") as handle:
+                    handle.write(small or body)
+                os.replace(path + ".tmp", path)
+                idx["scans"][key] = {"f": file, "src": src, "t": today(), "en": 1, "similar": similar}
+                got += 1
+            idx["miss"].pop(key, None)
+            done.add(key)
+            if data["items"][bid][3] == str(pid):
+                by_number += 1
+    finally:
+        write_ct(out_dir, data)
+    return got, by_number
 
 
 def fetch_plan(web, plan, idx, out_dir):

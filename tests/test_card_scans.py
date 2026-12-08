@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -566,6 +567,189 @@ class Job(Base):
     def test_no_list_yet_does_nothing(self):
         os.remove(self.market)
         self.assertEqual(self.run_job(), 0)
+
+
+# ------------------------------------------------------------------ CardTrader
+TOKEN = "ct-secret-token-123"
+
+
+class FakeCardTrader:
+    """CardTrader's API as the job reads it: its games, its expansions, and each expansion's catalog ("blueprints")."""
+
+    def __init__(self):
+        self.calls, self.pictures = [], []
+        self.unauthorized = False
+        self.exps = [{"id": 10, "game_id": 4, "name": "Maze of Muertos"}, {"id": 11, "game_id": 4, "name": "Justice Hunters"},
+                     {"id": 12, "game_id": 1, "name": "Core Set 2020"}, {"id": 13, "game_id": 4, "name": "Legend of Blue Eyes White Dragon"}]
+        self.bps = {
+            10: [{"id": 501, "name": 'Maze of Muertos: "Darkuriboh" Field Center Card', "tcg_player_id": 921,
+                  "image_url": "https://www.cardtrader.com/uploads/blueprints/image/501/show_darkuriboh.jpg"},
+                 {"id": 502, "name": "Darkuriboh", "tcg_player_id": 999, "image_url": "https://www.cardtrader.com/uploads/blueprints/image/502/x.jpg"},
+                 {"id": 503, "name": 'Maze of Muertos: "Heart of Gaia" Field Center Card', "tcg_player_id": None,
+                  "image_url": "/uploads/blueprints/image/503/gaia.jpg"},
+                 {"id": 504, "name": "Token(Sheep)", "tcg_player_id": 926, "image_url": "/uploads/blueprints/image/504/sheep.jpg"}],
+            11: [{"id": 601, "name": 'Justice Hunters: "Yummy★Snatchy" Field Center Card', "tcg_player_id": None,
+                  "image_url": "/uploads/blueprints/image/601/yummy.jpg"},
+                 # (a token with the same name: not the field center card)
+                 {"id": 602, "name": "Yummy★Snatchy Token", "tcg_player_id": 997, "image_url": "/uploads/blueprints/image/602/t.jpg"}],
+            13: [{"id": 701, "name": "Blue-Eyes White Dragon", "tcg_player_id": 5, "image_url": "/uploads/blueprints/image/701/bewd.jpg"}]}
+
+    def get(self, ct, path, **params):
+        ct.requests += 1
+        self.calls.append((path, params))
+        if self.unauthorized:
+            raise cs.Blocked("CardTrader didn't accept the token (HTTP 401)")
+        if path == "/games":
+            return [{"id": 1, "name": "magic", "display_name": "Magic: the Gathering"}, {"id": 4, "name": "yugioh", "display_name": "Yu-Gi-Oh!"}]
+        if path == "/expansions":
+            return self.exps
+        if path == "/blueprints/export":
+            return self.bps.get(params["expansion_id"], [])
+        raise AssertionError("unexpected CardTrader request " + path)
+
+    def picture(self, ct, url):
+        ct.requests += 1
+        self.pictures.append(url)
+        return png()
+
+
+CT_PRODUCTS = {"groups": [[1, "Yu-Gi-Oh! Tokens", "", "2026-10-01"], [2, "Maze of Muertos", "MZMU", "2026-02-20"]], "rarities": [""],
+               "products": [[921, 0, "Field Center Token: Darkuriboh (Maze of Muertos)", "", 0, [], 1, 1],
+                            [922, 1, "Field Center Token: Heart of Gaia", "", 0, [], 1, 1],
+                            [923, 0, "Field Center Token: Yummy Snatchy", "", 0, [], 1, 1],
+                            [924, 0, "Field Center Token: Nothing Here", "", 0, [], 1, 1],
+                            # (a token Yugipedia hasn't: by TCGplayer's number only)
+                            [926, 0, "Token: Sheep", "", 0, [], 1, 1]]}
+
+
+class CardTraderPictures(Job):
+    def setUp(self):
+        super().setUp()
+        self.ct = FakeCardTrader()
+        for name in ("get", "picture"):
+            real = getattr(cs.CardTrader, name)
+            self.addCleanup(setattr, cs.CardTrader, name, real)
+        cs.CardTrader.get = lambda ct, path, **params: self.ct.get(ct, path, **params)
+        cs.CardTrader.picture = lambda ct, url: self.ct.picture(ct, url)
+        pause = cs.CT_PAUSE
+        cs.CT_PAUSE = 0
+        self.addCleanup(setattr, cs, "CT_PAUSE", pause)
+        self.write(self.tcg, "TCG_DATA", CT_PRODUCTS)
+
+    def run_with_token(self, token=TOKEN, **kw):
+        with mock.patch.dict(os.environ, {"CARDTRADER_TOKEN": token} if token else {}, clear=False):
+            if not token:
+                os.environ.pop("CARDTRADER_TOKEN", None)
+            return self.run_job(**kw)
+
+    def ct_line(self):
+        return next(l for l in self.quiet if l.startswith("CardTrader"))
+
+    def test_field_centers_yugipedia_hasnt_from_cardtraders_catalog(self):
+        self.run_with_token()
+        en = self.english()
+        ext = ".jpg" if Image else ".png"
+        # (by TCGplayer's number: the same thing)
+        self.assertEqual(en["921"], ["ct-501" + ext, 0])
+        # (by name, with its set: the same thing; by name in another set: a similar photo)
+        self.assertEqual(en["922"], ["ct-503" + ext, 0])
+        self.assertEqual(en["923"], ["ct-601" + ext, 1])
+        self.assertNotIn("924", en)
+        self.assertEqual(en["926"], ["ct-504" + ext, 0])
+        # (only Yu-Gi-Oh!'s expansions read; the pictures from CardTrader's own address, a relative one too)
+        self.assertNotIn(("/blueprints/export", {"expansion_id": 12}), self.ct.calls)
+        self.assertIn("https://www.cardtrader.com/uploads/blueprints/image/503/gaia.jpg", self.ct.pictures)
+        self.assertEqual(len(self.ct.pictures), 4)
+        self.assertEqual(self.ct_line(), "CardTrader: 4 new pictures (2 by TCGplayer's number); 3 of 3 expansions read")
+        idx = self.index()
+        self.assertNotIn("center|darkuriboh", idx["miss"])
+        self.assertIn("center|nothinghere", idx["miss"])
+        # (the token nowhere it could be seen: not in the log, the kept files, or the website's files)
+        for line in self.quiet:
+            self.assertNotIn(TOKEN, line)
+        for name in os.listdir(self.out):
+            with open(os.path.join(self.out, name), "rb") as f:
+                self.assertNotIn(TOKEN.encode(), f.read())
+        # (the next run: the catalog isn't read again, nothing fetched again)
+        before = len(self.ct.calls)
+        self.run_with_token()
+        self.assertFalse(any(path == "/blueprints/export" for path, _ in self.ct.calls[before:]))
+        self.assertEqual(len(self.ct.pictures), 4)
+        self.assertEqual(self.english()["921"], ["ct-501" + ext, 0])
+
+    def test_a_few_expansions_a_night_the_wanted_ones_first(self):
+        with mock.patch.object(cs, "CT_READS", 1):
+            self.run_with_token()
+            # (Maze of Muertos first: a field center card wanted is from it)
+            self.assertEqual([p for path, p in self.ct.calls if path == "/blueprints/export"], [{"expansion_id": 10}])
+            self.assertIn("1 of 3 expansions read", self.ct_line())
+            self.assertNotIn("923", self.english())
+            self.run_with_token()
+            self.run_with_token()
+        self.assertEqual(sorted(p["expansion_id"] for path, p in self.ct.calls if path == "/blueprints/export"), [10, 11, 13])
+        self.assertIn("923", self.english())
+
+    def test_no_token_no_cardtrader(self):
+        self.run_with_token(token="")
+        self.assertEqual(self.ct.calls, [])
+        self.assertEqual(self.ct_line(), "CardTrader: no token set up (the CARDTRADER_TOKEN secret), skipped")
+        self.assertNotIn("921", self.english())
+
+    def test_a_token_cardtrader_doesnt_accept(self):
+        self.ct.unauthorized = True
+        self.run_with_token()
+        self.assertIn("CardTrader didn't accept the token", self.ct_line())
+        self.assertNotIn("921", self.english())
+        # (the rest of the run's work still kept)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "index.json")))
+
+
+# (Job's own tests run once, in Job: not again here)
+for _name in [n for n in dir(Job) if n.startswith("test_") and n not in CardTraderPictures.__dict__]:
+    setattr(CardTraderPictures, _name, None)
+
+
+class CardTraderRequests(unittest.TestCase):
+    """What goes to CardTrader: the token only to its API, in a header; only ever reading."""
+
+    def opened(self, error=None):
+        seen = []
+
+        class Res(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def urlopen(req, timeout=0):
+            seen.append(req)
+            if error:
+                raise urllib.error.HTTPError(req.full_url, error, "no", {}, None)
+            return Res(b"[]" if "api.cardtrader.com" in req.full_url else png())
+        return seen, mock.patch.object(cs.urllib.request, "urlopen", urlopen)
+
+    def test_token_in_the_header_to_the_api_only(self):
+        seen, patch = self.opened()
+        ct = cs.CardTrader(TOKEN, 9e18)
+        with patch, mock.patch.object(cs, "CT_PAUSE", 0):
+            ct.get("/blueprints/export", expansion_id=10)
+            ct.picture("https://www.cardtrader.com/uploads/blueprints/image/501/x.jpg")
+        api, pic = seen
+        self.assertEqual(api.full_url, "https://api.cardtrader.com/api/v2/blueprints/export?expansion_id=10")
+        self.assertEqual(api.get_header("Authorization"), "Bearer " + TOKEN)
+        self.assertEqual(api.get_method(), "GET")
+        self.assertIsNone(pic.get_header("Authorization"))
+        self.assertNotIn(TOKEN, pic.full_url + api.full_url)
+
+    def test_a_refused_token_says_so_without_the_token(self):
+        seen, patch = self.opened(401)
+        ct = cs.CardTrader(TOKEN, 9e18)
+        with patch, mock.patch.object(cs, "CT_PAUSE", 0):
+            with self.assertRaises(cs.Blocked) as err:
+                ct.get("/games")
+        self.assertIn("didn't accept the token", str(err.exception))
+        self.assertNotIn(TOKEN, str(err.exception))
 
 
 if __name__ == "__main__":
