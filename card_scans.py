@@ -652,7 +652,8 @@ def center_from_galleries(web, name, group, cache, note=None):
     sets = center_sets(name, group)
     if not sets or len(name_keys(card)[0] if name_keys(card) else "") < 3:
         return None
-    ask = [t for s in sets for t in ("Miscellaneous Gallery:" + s, s)]
+    # (its set's Miscellaneous Gallery, the set's or event's own page, and the set's Premiere! event's)
+    ask = [t for s in sets for t in ("Miscellaneous Gallery:" + s, s) + (() if re.search(r"premiere|judge|day", s, re.I) else (s + " Premiere! event",))]
     unknown = [t for t in ask if t not in cache]
     if unknown:
         j = web.api(action="query", titles="|".join(unknown))
@@ -700,11 +701,25 @@ def card_page_file(web, number, names, rarity):
     return mine[0]["file"], False
 
 
-def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
+def center_pages_line(misc, found):
+    """The log's line on the field center cards: how many were found, and the pages looked at (for tuning the matching):
+    each one read, how many pictures it has and the names of those that look like field center cards; the ones Yugipedia
+    hasn't."""
+    read = [(t, v) for t, v in misc.items() if isinstance(v, list)]
+    gone = [t for t, v in misc.items() if v is None and not t.startswith("Miscellaneous Gallery:")]
+    looks = lambda f, cap: re.search(r"field|center|centre|-FC", f + " " + cap, re.I)
+    parts = ["%s (%d pictures%s)" % (t, len(v), "; field center ones: " + ", ".join(f for f, cap in v if looks(f, cap))[:300]
+                                     if any(looks(f, cap) for f, cap in v) else "") for t, v in read]
+    return "Field center cards: %d found this run. Pages read: %s. Not on Yugipedia: %s" % (
+        found, "; ".join(parts)[:1500] or "none", ", ".join(gone)[:400] or "none")
+
+
+def english_pass(web, idx, todo, budget, out_dir, galleries, why=None, misc=None):
     """Finds and fetches the scans of English tokens and field center cards, up to `budget` of them: (new, missed).
     `why`, if given, gets a few words on each one not found (for the log)."""
     got = missed = 0
-    plan, similar, misc = [], set(), {}
+    plan, similar = [], set()
+    misc = {} if misc is None else misc
     for photo, key, kind, name, number, rarity, group in todo:
         if got + len(plan) >= budget or web.time_left() < 60:
             break
@@ -824,9 +839,10 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
         idx["en"] = EN_LOOK
     en_todo = english_targets(en_products, idx)
     en_got = en_missed = 0
-    why = []
+    why, misc = [], {}
+    centers_before = sum(1 for k in idx["scans"] if k.startswith("center|"))
     try:
-        g, m = english_pass(web, idx, [t for t in en_todo if not t[0]], max_downloads, out_dir, galleries, why)
+        g, m = english_pass(web, idx, [t for t in en_todo if not t[0]], max_downloads, out_dir, galleries, why, misc)
         en_got, en_missed = en_got + g, en_missed + m
         write_index(out_dir, idx)
     except Blocked as err:
@@ -901,7 +917,7 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
         if plan:
             got += fetch_plan(web, plan, idx, out_dir)
         if not stopped:
-            g, m = english_pass(web, idx, [t for t in en_todo if t[0]], max(0, max_downloads - got), out_dir, galleries, why)
+            g, m = english_pass(web, idx, [t for t in en_todo if t[0]], max(0, max_downloads - got), out_dir, galleries, why, misc)
             en_got, en_missed = en_got + g, en_missed + m
     except Blocked as err:
         stopped = str(err) + "; the rest wait for the next run"
@@ -914,6 +930,8 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
     write_js(market_file, m_head, "OCG_MARKET", market)
     if cards is not None:
         write_js(cards_file, c_head, "OCG_CARDS", cards)
+    if misc:
+        say(center_pages_line(misc, sum(1 for k in idx["scans"] if k.startswith("center|")) - centers_before))
     if why:
         say("English tokens and field centers not found on Yugipedia (a few): " + "; ".join(why[:8]))
     say("Card scans: %d new, %d with no scan on Yugipedia yet, %d kept in all (%d chase cards and %d list rows use them), %d of %d still to look for; "
