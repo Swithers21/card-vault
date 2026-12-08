@@ -6,6 +6,7 @@ Lists:Original Artwork Collection (OCG-JP)#..."), the gallery's file list (prop=
 """
 import io
 import json
+import re
 import os
 import shutil
 import sys
@@ -70,17 +71,23 @@ JP_GALLERY = ["JinzoYAC1-JP-UR-MangaStyle-Monochrome-x.png",   # (a broken name:
               "PerfectEclosionPerfectlyUltimateGreatMoth-YAC1-JP-UR.png", "MaxMetalmorph-YAC1-JP-SR.png", "Back-JP.png", "Jinzo-YAC1-JP-UR-VG.png"]
 JP_WIKITEXT = "{{Set gallery|rarity=Super Rare|\nYAC1-JP001; Exodia the Obliterator; Ultra Rare\nYAC1-JP002; Perfect Eclosion - Perfectly Ultimate Great Moth; Ultra Rare\nYAC1-JP070; Max Metalmorph\n}}"
 KR_GALLERY = ["MaxMetalmorph-YAC1-KR-SR.png"]     # (no Korean scan of Jinzo: the Japanese print's stands in)
-# English tokens: a gallery by number; field center cards (no number): files found by searching
-EN_GALLERY = ["TokenJoeyandRedEyesBlackDragon-TKN5-EN-UR-1E.png", "TokenYamiYugiandDarkMagician-TKN5-EN-UR-1E.png", "Back-EN.png"]
+# English tokens: a gallery by number (an English set's galleries are by edition: "(TCG-EN-1E)"); field center cards (no
+# number), and tokens their set's gallery hasn't: files found by searching
+EN_GALLERY = ["TokenJoeyandRedEyesBlackDragon-TKN5-EN-UR-1E.png", "TokenYamiYugiandDarkMagician-TKN5-EN-UR-1E.png",
+              "TokenPegasusandToonSummonedSkull-TKN5-EN-UR-1E.png", "Back-EN.png"]
 EN_WIKITEXT = "{{Set gallery|rarity=Ultra Rare|\nTKN5-EN052; Token (Joey and Red-Eyes Black Dragon)\nTKN5-EN047; Token (Yami Yugi and Dark Magician)\n}}"
-EN_FILES = ["File:FieldCenter-AshBlossomJoyousSpring-JUDGE-EN.png", "File:FieldCenter-AshBlossomJoyousSpring-OTS-JP.png"]
-# TCGplayer's: two tokens (one with no photo), two field center cards with no number and no photo (one Yugipedia has)
+EN_FILES = ["File:FieldCenter-AshBlossomJoyousSpring-JUDGE-EN.png", "File:FieldCenter-AshBlossomJoyousSpring-OTS-JP.png",
+            "File:TokenKalinandInfernityDoomDragon-TK04-JP-R.png"]
+# TCGplayer's: two tokens (one with no photo), two field center cards with no number and no photo (one Yugipedia has),
+# filed with the sealed products, as TCGplayer does; a token with no number (filed the same way) and a box of them
 TCG_TOKENS = {"groups": [[1, "Beyond the Brave", "BETB", "2026-11-01"], [2, "Judge Promotional Cards", "", "2019-01-01"]], "rarities": ["Ultra Rare", ""],
               "products": [[901, 0, "Token: Joey and Red-Eyes Black Dragon", "TKN5-EN052", 0, [], 0, 1],
                            [902, 0, "Token: Yami Yugi and Dark Magician", "TKN5-EN047", 0, []],
-                           [903, 1, "Official Judge Field Center Token: Ash Blossom & Joyous Spring", "", 1, [], 0, 1],
-                           [904, 1, "Official Judge Field Center Token: Nobody Knows (2019 UDS Qualifier)", "", 1, [], 0, 1],
-                           [905, 0, "Dark Magician", "BETB-EN001", 0, []]]}
+                           [903, 1, "Official Judge Field Center Token: Ash Blossom & Joyous Spring", "", 1, [], 1, 1],
+                           [904, 1, "Official Judge Field Center Token: Nobody Knows (2019 UDS Qualifier)", "", 1, [], 1, 1],
+                           [905, 0, "Dark Magician", "BETB-EN001", 0, []],
+                           [906, 1, "Token: Sheep", "", 1, [], 1],
+                           [907, 1, "Field Center Tokens Display Box", "", 1, [], 1]]}
 
 
 class FakeYugipedia:
@@ -89,7 +96,7 @@ class FakeYugipedia:
                       "TKN5-EN": "Set Card Lists:Token Pack 5 (TCG-EN)"}
         self.galleries = {"Set Card Galleries:Original Artwork Collection (OCG-JP)": (JP_GALLERY, JP_WIKITEXT),
                           "Set Card Galleries:Original Artwork Collection (OCG-KR)": (KR_GALLERY, ""),
-                          "Set Card Galleries:Token Pack 5 (TCG-EN)": (EN_GALLERY, EN_WIKITEXT)}
+                          "Set Card Galleries:Token Pack 5 (TCG-EN-1E)": (EN_GALLERY, EN_WIKITEXT)}
         self.searches = []
         self.calls = []
         self.down = False
@@ -123,9 +130,13 @@ class FakeYugipedia:
         if q.get("list") == "search":
             # (Yugipedia's files whose names match: a field center card's, and other files of the same card)
             self.searches.append((q.get("srsearch"), q.get("srnamespace")))
-            hits = [t for t in EN_FILES if all(w.lower() in t.lower() for w in ["fieldcenter"] if "field center" in q["srsearch"]) and
-                    cs.loose(q["srsearch"].replace('"field center"', "")) in cs.loose(t)] + ["File:AshBlossomJoyousSpring-RA04-EN-UR-1E.png"]
+            keys = cs.name_keys(re.sub(r'^"field center" |^token ', "", q["srsearch"]))
+            hits = [t for t in EN_FILES if any(k in cs.loose(t) for k in keys)] + ["File:AshBlossomJoyousSpring-RA04-EN-UR-1E.png"]
             return json.dumps({"query": {"search": [{"title": t} for t in hits]}}).encode(), "application/json"
+        if q.get("action") == "query" and not q.get("prop") and not q.get("list"):
+            # (which pages there are)
+            return json.dumps({"query": {"pages": [{"title": t} if t in self.galleries else {"title": t, "missing": True}
+                                                   for t in q["titles"].split("|")]}}).encode(), "application/json"
         if q.get("prop") == "revisions":
             _, text = self.galleries.get(q["titles"], ([], ""))
             return json.dumps({"query": {"pages": [{"title": q["titles"], "revisions": [{"slots": {"main": {"content": text}}}]}]}}).encode(), "application/json"
@@ -334,16 +345,69 @@ class Job(Base):
         idx = self.index()
         self.assertEqual(idx["scans"]["center|ashblossomjoyousspring"]["src"], "FieldCenter-AshBlossomJoyousSpring-JUDGE-EN.png")
         self.assertIn(('"field center" Ash Blossom & Joyous Spring', "6"), self.yp.searches)
-        # (one Yugipedia has no scan of: asked again in two weeks; a card that's neither: not looked for)
+        # (one Yugipedia has no scan of: asked again in two weeks; a card that's neither, or a box of tokens: not looked for)
         self.assertNotIn("904", en)
         self.assertIn("center|nobodyknows", idx["miss"])
         self.assertNotIn("905", en)
-        self.assertIn("English tokens and field centers: 3 new, 1 with no scan on Yugipedia yet, 3 of their printings with a scan", self.quiet[-1])
+        self.assertIn("token|tokensheep", idx["miss"])
+        self.assertFalse(any("Display Box" in (x or "") for x, _ in self.yp.searches))
+        self.assertNotIn("907", en)
+        self.assertIn("English tokens and field centers: 3 new, 2 with no scan on Yugipedia yet, 3 of their printings with a scan", self.quiet[-1])
+        # (a few of the ones not found, and why, in the log)
+        self.assertIn("English tokens and field centers not found on Yugipedia (a few): Nobody Knows (search: AshBlossomJoyousSpring-RA04-EN-UR-1E.png); "
+                      "Token: Sheep (search: AshBlossomJoyousSpring-RA04-EN-UR-1E.png)", self.quiet[-2])
         # (the next run: nothing asked again)
         before = len(self.yp.calls)
         self.run_job()
         self.assertFalse(any("search" in u or "TKN5" in u for u in self.yp.calls[before:]))
         self.assertEqual(self.english(), en)
+
+    def test_english_tokens_by_another_spelling_or_by_name(self):
+        tcg = dict(TCG_TOKENS, products=[
+            # ("&" in TCGplayer's name, "and" in Yugipedia's; the set's gallery doesn't give its name)
+            [908, 0, "Token: Pegasus & Toon Summoned Skull", "TKN5-EN032", 0, [], 0, 1],
+            # (not in its set's gallery yet: another printing of it, by name, a similar photo)
+            [909, 0, 'Token: Kalin and "Infernity Doom Dragon"', "TKN5-EN054", 0, [], 0, 1],
+            # (in no set list Yugipedia has, and nothing by name)
+            [910, 0, "Token: Nobody", "TKN9-EN001", 0, [], 0, 1]])
+        self.write(self.tcg, "TCG_DATA", tcg)
+        self.run_job()
+        en = self.english()
+        self.assertEqual(en["908"][1], 0)
+        self.assertIn("TokenPegasusandToonSummonedSkull-TKN5-EN-UR-1E.png", [v["src"] for v in self.index()["scans"].values()])
+        self.assertEqual(en["909"][1], 1)
+        self.assertNotIn("910", en)
+        self.assertIn("TKN9-EN001 (no English set list; search: AshBlossomJoyousSpring-RA04-EN-UR-1E.png)", self.quiet[-2])
+        # (only the edition galleries Yugipedia has are read)
+        self.assertFalse(any("TCG-EN-UE" in urllib.parse.unquote(u) and "prop=images" in u for u in self.yp.calls))
+
+    def test_english_ones_not_found_the_old_way_are_looked_up_again(self):
+        # (last night's run looked for an English set's gallery under the wrong name, and noted these as not found, for two
+        # weeks, and the set as having no gallery, for two months)
+        self.write(self.tcg, "TCG_DATA", TCG_TOKENS)
+        os.makedirs(self.out)
+        old = {"v": cs.INDEX_VERSION, "scans": {}, "miss": {"TKN5-EN052|ultra rare": cs.today(), "center|ashblossomjoyousspring": cs.today(),
+                                                             "YAC1-JP001|ultra rare": cs.today()},
+               "sets": {"en:TKN5": {"g": [], "t": cs.today()}}}
+        with open(os.path.join(self.out, "index.json"), "w") as f:
+            json.dump(old, f)
+        self.run_job()
+        en = self.english()
+        self.assertIn("901", en)
+        self.assertIn("903", en)
+        idx = self.index()
+        self.assertEqual(idx["en"], cs.EN_LOOK)
+        self.assertEqual(idx["sets"]["en:TKN5"]["g"], ["Set Card Galleries:Token Pack 5 (TCG-EN-1E)"])
+        self.assertIn("YAC1-JP001|ultra rare", idx["miss"])            # (a Japanese card's: not looked up again yet)
+        # (and once, not every night)
+        idx["miss"]["TKN5-EN052|ultra rare"] = cs.today()
+        idx["scans"].pop("TKN5-EN052|ultra rare")
+        with open(os.path.join(self.out, "index.json"), "w") as f:
+            json.dump(idx, f)
+        before = len(self.yp.calls)
+        self.run_job()
+        self.assertNotIn("901", self.english())
+        self.assertFalse(any("TKN5" in u for u in self.yp.calls[before:]))
 
     def test_english_ones_with_no_photo_first_and_the_rest_last(self):
         self.write(self.tcg, "TCG_DATA", TCG_TOKENS)
