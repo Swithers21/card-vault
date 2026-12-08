@@ -40,7 +40,8 @@ IMG_PAUSE = float(os.environ.get("CARDVAULT_SCANS_IMG_PAUSE", "1.0"))      # ...
 WIDTH = 200                 # pixels wide: the Market shows them at about 100, twice that for sharp screens
 RETRY_MISSES_DAYS = 14      # a card with no scan yet is looked for again after this long
 BLOCKED_AFTER = 6           # failures in a row from Yugipedia: the rest waits for the next run
-USER_AGENT = "CardVault/1.0 (personal Yu-Gi-Oh! collection tracker; https://github.com/Swithers21/card-vault; once per picture)"
+# (the same name Yugipedia was asked to let in by: its name, and where to find whose it is)
+USER_AGENT = "CardVault/1.0 (personal Yu-Gi-Oh! collection tracker; https://github.com/Swithers21/card-vault)"
 INDEX_VERSION = 1
 
 # Yugipedia's short names for rarities in its file names ("DarkMagician-YAC1-JP-UR.png")
