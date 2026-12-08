@@ -324,8 +324,10 @@ class Job(Base):
         self.run_job()
         en = self.english()
         # (a token by its number, from its set's English gallery: its own print)
-        self.assertEqual(en["901"], ["en-tkn5-en052-ultra-rare.jpg", 0])
-        self.assertEqual(en["902"], ["en-tkn5-en047-ultra-rare.jpg", 0])
+        # (a small JPEG with Pillow; without it, as the PNG it came)
+        ext = ".jpg" if Image else ".png"
+        self.assertEqual(en["901"], ["en-tkn5-en052-ultra-rare" + ext, 0])
+        self.assertEqual(en["902"], ["en-tkn5-en047-ultra-rare" + ext, 0])
         # (a field center card by the card it shows, among Yugipedia's files: an English one, marked a similar photo)
         self.assertEqual(en["903"][1], 1)
         self.assertTrue(os.path.isfile(os.path.join(self.out, en["903"][0])))
