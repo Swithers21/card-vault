@@ -144,6 +144,9 @@ jobs:
         timeout-minutes: 16
         env:
           CARDVAULT_SCANS_MINUTES: "12"
+          # (field center pictures from CardTrader's catalog, read only, with the token from your CardTrader account; with
+          # no such secret, skipped)
+          CARDTRADER_TOKEN: ${{ secrets.CARDTRADER_TOKEN }}
         run: |
           # (Pillow shrinks the scans to small JPEGs; without it they are kept as they come)
           python -m pip install --quiet --disable-pip-version-check Pillow || true
