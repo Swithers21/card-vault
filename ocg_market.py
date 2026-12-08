@@ -47,7 +47,8 @@ FULLAHEAD = os.environ.get("FULLAHEAD_URL", "https://fullahead-yugi.com").rstrip
 FX_API = os.environ.get("FX_API", "https://api.frankfurter.dev/v1/latest?from=USD&to=JPY,KRW")
 BUDGET = float(os.environ.get("CARDVAULT_OCG_BUDGET", "360"))   # seconds of looking things up per run
 SLOW = float(os.environ.get("CARDVAULT_OCG_PAUSE", "1"))         # pauses are multiplied by this (0 in tests)
-USER_AGENT = "CardVault/1.0 (personal Yu-Gi-Oh! collection tracker; daily, a few requests a minute)"
+# (the same name Yugipedia was asked to let in by: its name, and where to find whose it is)
+USER_AGENT = "CardVault/1.0 (personal Yu-Gi-Oh! collection tracker; https://github.com/Swithers21/card-vault)"
 DATA_FORMAT = 1
 CARDS_FORMAT = 1
 CHASE = 25                 # most valuable cards kept per set
