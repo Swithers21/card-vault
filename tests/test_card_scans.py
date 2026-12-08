@@ -110,9 +110,12 @@ class FakeYugipedia:
             _, text = self.galleries.get(q["titles"], ([], ""))
             return json.dumps({"query": {"pages": [{"title": q["titles"], "revisions": [{"slots": {"main": {"content": text}}}]}]}}).encode(), "application/json"
         if q.get("prop") == "imageinfo":
+            # (like Yugipedia: asked for a small copy, iiurlwidth, it refuses; the picture's own address, it gives)
+            if "iiurlwidth" in q or "iiurlheight" in q:
+                web.streak = cs.BLOCKED_AFTER
+                raise cs.Blocked("Yugipedia refused (HTTP 403)")
             titles = q["titles"].split("|")
-            return json.dumps({"query": {"pages": [{"title": t, "imageinfo": [{"thumburl": "https://ms.yugipedia.com/thumb/x/" + t[5:] + "/200px-" + t[5:],
-                                                                                 "url": "https://ms.yugipedia.com/" + t[5:]}]} for t in titles]}}).encode(), "application/json"
+            return json.dumps({"query": {"pages": [{"title": t, "imageinfo": [{"url": "https://ms.yugipedia.com/" + t[5:]}]} for t in titles]}}).encode(), "application/json"
         raise AssertionError("unexpected request " + url)
 
 
