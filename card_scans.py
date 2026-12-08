@@ -66,6 +66,8 @@ RARITY_CODES = {
 }
 REGIONS = {"EN", "NA", "EU", "AE", "JP", "JA", "KR", "TC", "SC", "FR", "DE", "IT", "PT", "SP"}
 NOT_A_PHOTO = {"VG", "NC", "ARTWORK"}          # video-game renders and artwork crops aren't photos of real cards
+# (what a token's file name ends with that isn't who's on it: "Token-TKN5-EN-SR-UE-BastionandWaterDragon.png")
+NOT_A_TOKEN_NAME = {"MangaStyle", "Monochrome", "Color", "Reprint"}
 MANGA = re.compile(r"\s*\(manga (monochrome|color)\)\s*$", re.I)
 # (the new Card Vault's: a token, a field center card, by name)
 TOKEN_NAME = re.compile(r"^(?:art )?token\s*(?::|\(|$)|\btoken(?:\s*\([^()]*\))*$", re.I)
@@ -75,8 +77,9 @@ CENTER_NAME = re.compile(r"\bfield center\b", re.I)
 SEALED_TOKEN = re.compile(r"\btokens?\b", re.I)
 NOT_TOKEN = re.compile(r"\b(box|pack|case|tin|deck|bundle|collection|display|set of|lot)\b", re.I)
 # the way English tokens and field center cards are looked up: when it changes, the ones not found before (and the
-# English sets' galleries kept) are looked up again. 2: an English set's galleries are by edition, "(TCG-EN-1E)"
-EN_LOOK = 2
+# English sets' galleries kept) are looked up again. 2: an English set's galleries are by edition, "(TCG-EN-1E)";
+# 3: a token's file name says who's on it last; a card number's own page
+EN_LOOK = 3
 EN_EDITIONS = ["1E", "UE", "LE"]
 OVERFRAME = re.compile(r"\s*\(overframe\)\s*$", re.I)
 
@@ -125,6 +128,13 @@ def parse_file(title):
         if parts[i] in REGIONS:
             out = {"file": file, "name": loose("".join(parts[:i - 1])), "set": parts[i - 1].upper(), "region": parts[i],
                    "rarity": parts[i + 1] if i + 1 < len(parts) else "", "extra": parts[i + 2:]}
+            # (a token's file says who's on it last, "Token-TKN5-EN-SR-UE-BastionandWaterDragon.png": the card "Token (Bastion
+            # and "Water Dragon")")
+            if out["name"] == "token":
+                who = [x for x in out["extra"] if re.search(r"[a-z]", x) and x not in NOT_A_TOKEN_NAME]
+                if who:
+                    out["name"] = "token" + loose(who[-1])
+                    out["extra"] = [x for x in out["extra"] if x != who[-1]]
             if any(x.upper() in NOT_A_PHOTO for x in [out["rarity"]] + out["extra"]):
                 return None
             return out
@@ -574,6 +584,28 @@ def search_files(web, kind, name, seen=None):
     return out
 
 
+def card_page_file(web, number, names, rarity):
+    """The picture of a card on its own Yugipedia page (its card number leads there): (file, True when it's the English
+    print of this card number), or (None, False)."""
+    j = web.api(action="query", prop="images", titles=number, redirects="1", imlimit="100")
+    files = [f for p in (j.get("query") or {}).get("pages") or [] for f in (parse_file(im.get("title")) for im in p.get("images") or []) if f]
+    if not files:
+        return None, False
+    keys = {k for n in names if n for k in name_keys(n)}
+    mine = [f for f in files if f["name"] in keys] or files
+    prefix = number.split("-")[0].upper()
+    for region in ("EN", "NA", "EU"):
+        for f in mine:
+            if f["region"] == region and f["set"] == prefix:
+                hit = best_file([x for x in mine if x["set"] == prefix], f["name"], region, rarity)
+                return (hit or f)["file"], True
+    for region in ("EN", "NA", "EU"):
+        for f in mine:
+            if f["region"] == region:
+                return f["file"], False
+    return mine[0]["file"], False
+
+
 def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
     """Finds and fetches the scans of English tokens and field center cards, up to `budget` of them: (new, missed).
     `why`, if given, gets a few words on each one not found (for the log)."""
@@ -603,9 +635,19 @@ def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
                     break
             f = hit["file"] if hit else None
             note = "no English set list" if not titles else "%d gallery pictures, none of it" % len(files)
-        # (not in its set's gallery, or no number: Yugipedia's files of it by name, a similar photo)
+            # (not in its set's gallery yet: the pictures on its own page, its card number's; an English one of this print
+            # if there is one, else another printing's, a similar photo)
+            if not f:
+                own, exact = card_page_file(web, number, [names.get(number), name, re.sub(r"\s*&\s*", " and ", name)], rarity)
+                if own:
+                    f = own
+                    if not exact:
+                        similar.add(key)
+                else:
+                    note += "; nothing on its page"
+        # (no number, or nothing on its page: Yugipedia's files of it by name, a similar photo)
         seen = []
-        if not f:
+        if not f and (kind == "center" or not number):
             found = search_files(web, kind, name, seen)
             if found:
                 f = found[0]
@@ -614,8 +656,8 @@ def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
             idx["miss"][key] = today()
             missed += 1
             if why is not None:
-                why.append("%s (%s%s)" % (number or center_card(name) if kind == "center" else number or name,
-                                          note + "; " if number else "", "search: " + (", ".join(seen[:3]) or "nothing")))
+                why.append("%s (%s)" % (number or center_card(name) if kind == "center" else number or name,
+                                        note if number else "search: " + (", ".join(seen[:3]) or "nothing")))
             continue
         kept = next((v for v in idx["scans"].values() if v.get("src") == f), None)
         if kept:
