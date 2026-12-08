@@ -63,7 +63,10 @@ export function progressOf(cards, owned) {
 
 // ---------- new sets: the ones TCGplayer has added since you last looked (shared between your devices) ----------
 // setsSeen: {upTo: the newest set's number when you first looked, seen: [newer ones you've looked at since]}
-export const newSets = (all, seen) => !seen ? [] : all.filter(s => s.id > seen.upTo && !(seen.seen || []).includes(s.id))
+// (new English sets: TCGplayer numbers its sets in the order it adds them. The Japanese and Korean sets' numbers aren't
+// in that order, so they're left out of it)
+const english = s => !s.lang || s.lang === "English";
+export const newSets = (all, seen) => !seen ? [] : all.filter(s => english(s) && s.id > seen.upTo && !(seen.seen || []).includes(s.id))
   .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.id - a.id);
 export function useNewSets() {
   const store = useDb();
@@ -71,7 +74,7 @@ export function useNewSets() {
   const [all, setAll] = useState([]);
   useEffect(() => { allSets().then(setAll); }, [info.ready]);
   // (the first time: every set there is counts as seen)
-  useEffect(() => { if (all.length && !store.settings.setsSeen) setSetting("setsSeen", {upTo: Math.max(...all.map(s => s.id)), seen: []}); }, [all.length]);
+  useEffect(() => { if (all.length && !store.settings.setsSeen) setSetting("setsSeen", {upTo: Math.max(...all.filter(english).map(s => s.id)), seen: []}); }, [all.length]);
   return newSets(all, store.settings.setsSeen);
 }
 const seeSets = (ids, all) => {
@@ -257,6 +260,7 @@ export function NewSetScreen({kind}) {
   const q = new URLSearchParams(location.hash.split("?")[1] || "");
   const [all, setAll] = useState([]);
   const [find, setFind] = useState(q.get("code") || "");
+  const [lang, setLang] = useState(q.get("lang") || "English");
   const [name, setName] = useState("");
   const [rules, setRules] = useState({});
   const info = useDataInfo();
@@ -281,9 +285,12 @@ export function NewSetScreen({kind}) {
   }
   const t = find.trim().toLowerCase();
   const tracked = new Set(db.lists.filter(l => l.kind === "set").map(l => l.setId));
-  const shown = all.filter(s => s.cards > 0 && (!t || s.name.toLowerCase().includes(t) || String(s.code).toLowerCase().startsWith(t))).slice(0, 80);
-  const start = s => { if (db.settings.setsSeen && s.id > db.settings.setsSeen.upTo) seeSets([s.id]); startMasterSet(s); };
+  // (each language's sets, newest first)
+  const shown = all.filter(s => s.cards > 0 && (s.lang || "English") === lang && (!t || s.name.toLowerCase().includes(t) || String(s.code).toLowerCase().startsWith(t)))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 80);
+  const start = s => { if (english(s) && db.settings.setsSeen && s.id > db.settings.setsSeen.upTo) seeSets([s.id]); startMasterSet(s); };
   return html`${head}
+    <div class="seg" role="group" aria-label="Language" style="margin:0 0 10px">${["English", "Japanese", "Korean"].map(l => html`<button type="button" class="chip" key=${l} aria-pressed=${lang === l} onClick=${() => setLang(l)}>${l}</button>`)}</div>
     <div class="search" style="margin:4px 0 16px"><${Icon} name="search"/><input class="input" type="search" placeholder="Set name or code, like CORI" value=${find} onInput=${e => setFind(e.target.value)} autofocus aria-label="Find a set"/></div>
     <div class="rows">${shown.map(s => html`<button type="button" class="row" key=${s.id} onClick=${() => start(s)}>
       <span class="code">${s.code || "—"}</span><span><div class="row-title">${s.name}</div><div class="row-sub">${[s.date ? fmtDate(s.date) : "", plural(s.cards, "printing")].filter(Boolean).join(" · ")}</div></span>

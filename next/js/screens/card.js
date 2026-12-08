@@ -4,7 +4,7 @@ import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, c
 import {db, useDb, put, remove, setSetting} from "../store.js";
 import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LABELS} from "../pricecharting.js";
 import {COMPANIES, companyName} from "../grading.js";
-import {useProducts, priceOf, editionsOf, printings, condName, condFactor, copyValue, CONDITIONS} from "../data.js";
+import {useProducts, priceOf, editionsOf, printings, condName, condFactor, copyValue, CONDITIONS, priceFrom} from "../data.js";
 import {back, go} from "../nav.js";
 import {AddSheet, PlacePicker, PrintCode, printCode} from "./add.js";
 import {PhotoSheet} from "./photo.js";
@@ -48,12 +48,12 @@ export function CardScreen({id, item}) {
       </div>
       <div>
         <p class="price-big">${money(pr && pr.m)}</p>
-        <p class="hint" style="margin:6px 0 0">${pr ? "TCGplayer market price, " + pr.ed + (copy && copy.cond !== "NM" ? ". Your " + condName(copy.cond).toLowerCase() + " copy: about " + money(pr.m * condFactor(copy.cond)) : "") : "TCGplayer has no price for this yet."}</p>
+        <p class="hint" style="margin:6px 0 0">${pr ? priceFrom(p, pr) + (copy && copy.cond !== "NM" ? ". Your " + condName(copy.cond).toLowerCase() + " copy: about " + money(pr.m * condFactor(copy.cond)) : "") : p.lang && p.lang !== "English" ? "No price for this yet." : "TCGplayer has no price for this yet."}</p>
         ${p.twinOf ? html`<p class="hint twin-note">A European print. TCGplayer doesn't list European prints, so the photo and price here are the
           North American card's, <a href=${"#/card/" + p.twinOf}>${p.twinNumber}</a>.</p>` : null}
         ${eds.length > 1 ? html`<div class="seg" style="margin-top:14px">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${showEd === e} onClick=${() => setEd(e)}>${e}</button>`)}</div>` : null}
         ${pr ? html`<div class="facts facts-4">
-          <div class="fact"><b>${money(pr.low)}</b><span>Lowest listing</span></div>
+          ${!p.lang || p.lang === "English" ? html`<div class="fact"><b>${money(pr.low)}</b><span>Lowest listing</span></div>` : null}
           ${fact("Yesterday", pr.d1)}${fact("A week ago", pr.d7)}${fact("A month ago", pr.d30)}
         </div>
         <${Spark} cls="chart" points=${[pr.d30, pr.d7, pr.d1, pr.m]} label="Price over the last month"/>
@@ -65,7 +65,8 @@ export function CardScreen({id, item}) {
           ${wanted ? html`<a class="btn" href="#/hunt">On your want list${wanted.target != null ? " · " + money(wanted.target) : ""}</a>`
             : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
           <button class="btn btn-quiet" type="button" onClick=${() => setPhoto(true)}><${Icon} name="camera"/>${ownPhoto(p.id) ? "Your photo" : "Add your photo"}</button>
-          <a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>
+          ${!p.lang || p.lang === "English" ? html`<a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>`
+            : html`<a class="btn btn-quiet" href=${"https://yugipedia.com/index.php?search=" + encodeURIComponent(p.number || cleanName(p.name))} target="_blank" rel="noopener"><${Icon} name="link"/>Yugipedia</a>`}
           ${raw ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setSetting("gradingPlan", [...new Set((db.settings.gradingPlan || []).concat(raw.id))]); go("insights/grading"); }}>Get it graded</button>` : null}
         </div>
         ${p.kind === "card" ? html`<${GradedPrices} p=${p} ed=${showEd}/>` : null}

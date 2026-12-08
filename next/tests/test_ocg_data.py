@@ -24,7 +24,7 @@ CARDS = {
     "rar": ["Ultra Rare (Manga Monochrome)", "Ultra Rare (Manga Color)", "Secret Rare (Manga Monochrome)", "Secret Rare (Manga Color)", "Secret Rare", "Common"],
     "jp": [
         ["YAC1", ["", "", ""], [
-            ["071", 0, [[0, 3000, 2, 41234567, 2900, 2800, 0, 0], [1, 4500, 1, "scan:YAC1-JP071-UR-Color.jpg", 0, 0, 0, 0],
+            ["071", 0, [[0, 3000, 2, 3586935, 2900, 2800, 0, 0], [1, 4500, 1, "scan:YAC1-JP071-UR-Color.jpg", 0, 0, 0, 0],
                         [2, 15000, 0, 0, 0, 0, 0, 0], [3, 30000, 1, "https://example.com/x.jpg", 0, 0, 0, 0]]],
             ["072", 1, [[4, 1500, 3, "scan:../evil.jpg", 1400, 0, 0, 1]]],
         ]],
@@ -86,8 +86,30 @@ class Build(unittest.TestCase):
         self.assertIsNone(self.price(self.row("RC04-KR001", "Common")))
         self.assertEqual(self.out["editions"], ["Japanese", "Korean"])
 
+    def test_the_shops_short_names_and_listings_that_dont_say(self):
+        more = json.loads(json.dumps(CARDS))
+        more["rar"] += ["Millennium Ultra Rare", "Mil-Ultra", "ScRRed", ""]
+        u, short, red, unknown = 6, 7, 8, 9
+        # (the shop's "Mil-Ultra" is the "Millennium Ultra Rare" Yugipedia lists: one printing, the shop's price and photo)
+        more["jp"][0][2].append(["090", 0, [[u, 0, 0, 0, 0, 0, 0, 0], [short, 6000, 1, 555, 0, 0, 0, 0], [red, 9000, 1, 0, 0, 0, 0, 0]]])
+        # (a Korean listing that doesn't say its rarity: left out when the card's rarities are known; kept when they aren't)
+        more["kr"][0][2].append(["002", 1, [[4, 1400, 1, 0, 0, 0, 0], [unknown, 700, 2, 0, 0, 0, 0]]])
+        more["kr"][0][2].append(["003", 1, [[unknown, 700, 2, 0, 0, 0, 0]]])
+        out = build_ocg.build(more, MARKET)
+        c = out["cards"]
+        rows = [(c["num"][i], out["rarities"][c["rar"][i]], c["pic"][i]) for i in range(len(c["id"]))]
+        self.assertIn(("YAC1-JP090", "Millennium Ultra Rare", "b:555"), rows)
+        self.assertIn(("YAC1-JP090", "Secret Rare (Red)", ""), rows)
+        self.assertEqual([r for r in rows if r[0] == "YAC1-JP090" and "Millennium" in r[1]], [("YAC1-JP090", "Millennium Ultra Rare", "b:555")])
+        self.assertNotIn("Mil-Ultra", [r[1] for r in rows])
+        self.assertEqual([r[1] for r in rows if r[0] == "RC04-KR002"], ["Secret Rare"])
+        self.assertEqual([r[1] for r in rows if r[0] == "RC04-KR003"], [""])
+        p = out["prices"]
+        mil = c["id"][[i for i in range(len(c["id"])) if c["num"][i] == "YAC1-JP090" and out["rarities"][c["rar"][i]] == "Millennium Ultra Rare"][0]]
+        self.assertEqual(p["p"][p["id"].index(mil)][1], 40.0)
+
     def test_photos(self):
-        self.assertEqual(self.row("YAC1-JP071", "Ultra Rare (Manga Monochrome)")["pic"], "b:41234567")
+        self.assertEqual(self.row("YAC1-JP071", "Ultra Rare (Manga Monochrome)")["pic"], "b:3586935")
         self.assertEqual(self.row("YAC1-JP071", "Ultra Rare (Manga Color)")["pic"], "s:YAC1-JP071-UR-Color.jpg")
         self.assertEqual(self.row("YAC1-JP071", "Secret Rare (Manga Monochrome)")["pic"], "")
         self.assertEqual(self.row("YAC1-JP071", "Secret Rare (Manga Color)")["pic"], "u:https://example.com/x.jpg")
@@ -122,13 +144,21 @@ class Files(unittest.TestCase):
         # (no card data to go with yet: nothing written)
         self.assertEqual(build_ocg.main(["x", cards, market, out]), 1)
         self.assertFalse(os.path.exists(os.path.join(out, "ocg.json")))
-        json.dump({"catalog": "a", "prices": "b"}, open(os.path.join(out, "version.json"), "w"))
+        with open(os.path.join(out, "version.json"), "w") as f:
+            json.dump({"catalog": "a", "prices": "b"}, f)
         self.assertEqual(build_ocg.main(["x", cards, market, out]), 0)
-        data = json.load(open(os.path.join(out, "ocg.json"), encoding="utf-8"))
+        with open(os.path.join(out, "ocg.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        with open(os.path.join(out, "ocg-prices.json"), encoding="utf-8") as f:
+            prices = json.load(f)
         self.assertEqual(len(data["cards"]["id"]), 7)
-        v = json.load(open(os.path.join(out, "version.json")))
+        self.assertNotIn("prices", data)
+        self.assertEqual(prices["editions"], ["Japanese", "Korean"])
+        self.assertEqual(len(prices["prices"]["id"]), 6)
+        with open(os.path.join(out, "version.json")) as f:
+            v = json.load(f)
         self.assertEqual(v["catalog"], "a")
-        self.assertEqual(len(v["ocg"]), 12)
+        self.assertEqual((len(v["ocg"]), len(v["ocgPrices"])), (12, 12))
 
 
 if __name__ == "__main__":
