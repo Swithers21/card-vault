@@ -373,7 +373,8 @@ class Job(Base):
         self.assertNotIn("907", en)
         self.assertIn("English tokens and field centers: 3 new, 2 with no scan on Yugipedia yet, 3 of their printings with a scan", self.quiet[-1])
         # (a few of the ones not found, and why, in the log)
-        self.assertIn("English tokens and field centers not found on Yugipedia (a few): Nobody Knows (search: AshBlossomJoyousSpring-RA04-EN-UR-1E.png); "
+        self.assertIn("English tokens and field centers not found on Yugipedia (a few): Nobody Knows (no gallery for 2019 UDS Qualifier, Judge Program; "
+                      "search: AshBlossomJoyousSpring-RA04-EN-UR-1E.png); "
                       "Token: Sheep (search: AshBlossomJoyousSpring-RA04-EN-UR-1E.png)", self.quiet[-2])
         # (the next run: nothing asked again)
         before = len(self.yp.calls)
@@ -407,6 +408,56 @@ class Job(Base):
         self.assertEqual(self.yp.searches, [])
         # (only the edition galleries Yugipedia has are read)
         self.assertFalse(any("TCG-EN-UE" in urllib.parse.unquote(u) and "prop=images" in u for u in self.yp.calls))
+
+    def test_field_centers_in_their_sets_miscellaneous_gallery(self):
+        # (a set's Miscellaneous Gallery: its field center cards, by file name or by caption, among its boxes and mats)
+        self.yp.galleries["Miscellaneous Gallery:Maze of Muertos"] = (
+            ["MZMU-BoosterPack-EN.png", "Darkuriboh-MZMU-EN-FieldCenter.png", "SandwichDay-Playmat-EN.png", "MZMU-EN-FC2.png",
+             "HeartofGaia-MZMU-JP-FieldCenter.png", "HeartofGaia-MZMU-EN-FieldCenter.png", "MZMU-Playmat-EN.png"],
+            "{{Gallery|\nMZMU-BoosterPack-EN.png | Booster Pack\nSandwichDay-Playmat-EN.png | Playmat featuring [[Sandwich Day]]\n"
+            "MZMU-Playmat-EN.png | Playmat featuring \"[[Doom Jester]]\"\n"
+            "MZMU-EN-FC2.png | [[Field Center Card]] featuring \"[[Sandwich Day]]\"\n}}")
+        # (and on an event's own page)
+        self.yp.galleries["Phantom Revenge"] = (["Ninja-PHRV-EN-FieldCenter.png"], "")
+        tcg = {"groups": [[1, "Yu-Gi-Oh! Tokens", "", "2026-10-01"], [2, "Maze of Muertos", "MZMU", "2026-09-01"]], "rarities": [""],
+               "products": [[921, 0, "Field Center Token: Darkuriboh (Maze of Muertos)", "", 0, [], 1, 1],
+                            [922, 0, "Field Center Token: Sandwich Day (Maze of Muertos)", "", 0, [], 1, 1],
+                            # (no set in its name: TCGplayer's set's)
+                            [923, 1, "Field Center Token: Heart of Gaia", "", 0, [], 1, 1],
+                            [924, 0, "Field Center Token: Ninja (Phantom Revenge)", "", 0, [], 1, 1],
+                            # (one its set's gallery hasn't: not the playmat, not another card's)
+                            [925, 0, "Field Center Token: Doom Jester (Maze of Muertos)", "", 0, [], 1, 1],
+                            [926, 0, "Field Center Token: Nowhere (Lost Event 2020)", "", 0, [], 1, 1]]}
+        self.write(self.tcg, "TCG_DATA", tcg)
+        self.run_job()
+        en = self.english()
+        srcs = {k: v["src"] for k, v in self.index()["scans"].items()}
+        self.assertEqual(en["921"][1], 0)
+        self.assertEqual(srcs["center|darkuriboh"], "Darkuriboh-MZMU-EN-FieldCenter.png")
+        self.assertEqual(srcs["center|sandwichday"], "MZMU-EN-FC2.png")
+        self.assertEqual(srcs["center|heartofgaia"], "HeartofGaia-MZMU-EN-FieldCenter.png")       # (the English one)
+        self.assertEqual(srcs["center|ninja"], "Ninja-PHRV-EN-FieldCenter.png")
+        self.assertNotIn("925", en)
+        self.assertNotIn("926", en)
+        self.assertIn("Doom Jester (Miscellaneous Gallery:Maze of Muertos: 7 pictures, naming it MZMU-Playmat-EN.png; search: ", self.quiet[-2])
+        self.assertIn("Nowhere (no gallery for Lost Event 2020, Yu-Gi-Oh! Tokens; search: ", self.quiet[-2])
+        # (each gallery read once)
+        reads = [u for u in self.yp.calls if "prop=revisions" in u and "Maze" in urllib.parse.unquote(u)]
+        self.assertEqual(len(reads), 1)
+
+    def test_only_field_centers_are_looked_up_again_after_the_token_fix(self):
+        # (last run's tokens not found stay not found for two weeks; its field center cards are looked up again, once)
+        self.write(self.tcg, "TCG_DATA", TCG_TOKENS)
+        os.makedirs(self.out)
+        old = {"v": cs.INDEX_VERSION, "scans": {}, "en": 3, "sets": {},
+               "miss": {"TKN5-EN052|ultra rare": cs.today(), "center|ashblossomjoyousspring": cs.today()}}
+        with open(os.path.join(self.out, "index.json"), "w") as f:
+            json.dump(old, f)
+        self.run_job()
+        en = self.english()
+        self.assertNotIn("901", en)
+        self.assertIn("903", en)
+        self.assertEqual(self.index()["en"], cs.EN_LOOK)
 
     def test_english_ones_not_found_the_old_way_are_looked_up_again(self):
         # (last night's run looked for an English set's gallery under the wrong name, and noted these as not found, for two
