@@ -417,8 +417,9 @@ class Job(Base):
             "{{Gallery|\nMZMU-BoosterPack-EN.png | Booster Pack\nSandwichDay-Playmat-EN.png | Playmat featuring [[Sandwich Day]]\n"
             "MZMU-Playmat-EN.png | Playmat featuring \"[[Doom Jester]]\"\n"
             "MZMU-EN-FC2.png | [[Field Center Card]] featuring \"[[Sandwich Day]]\"\n}}")
-        # (and on an event's own page)
+        # (and on an event's own page, or its Premiere! event's)
         self.yp.galleries["Phantom Revenge"] = (["Ninja-PHRV-EN-FieldCenter.png"], "")
+        self.yp.galleries["Age of Overlord Premiere! event"] = (["AGOV-Premiere-FieldCenter-OddEyesArcrayDragon-EN.png"], "")
         tcg = {"groups": [[1, "Yu-Gi-Oh! Tokens", "", "2026-10-01"], [2, "Maze of Muertos", "MZMU", "2026-09-01"]], "rarities": [""],
                "products": [[921, 0, "Field Center Token: Darkuriboh (Maze of Muertos)", "", 0, [], 1, 1],
                             [922, 0, "Field Center Token: Sandwich Day (Maze of Muertos)", "", 0, [], 1, 1],
@@ -427,7 +428,8 @@ class Job(Base):
                             [924, 0, "Field Center Token: Ninja (Phantom Revenge)", "", 0, [], 1, 1],
                             # (one its set's gallery hasn't: not the playmat, not another card's)
                             [925, 0, "Field Center Token: Doom Jester (Maze of Muertos)", "", 0, [], 1, 1],
-                            [926, 0, "Field Center Token: Nowhere (Lost Event 2020)", "", 0, [], 1, 1]]}
+                            [926, 0, "Field Center Token: Nowhere (Lost Event 2020)", "", 0, [], 1, 1],
+                            [927, 0, "Field Center Token: Odd-Eyes Arcray Dragon (Age of Overlord)", "", 0, [], 1, 1]]}
         self.write(self.tcg, "TCG_DATA", tcg)
         self.run_job()
         en = self.english()
@@ -437,6 +439,7 @@ class Job(Base):
         self.assertEqual(srcs["center|sandwichday"], "MZMU-EN-FC2.png")
         self.assertEqual(srcs["center|heartofgaia"], "HeartofGaia-MZMU-EN-FieldCenter.png")       # (the English one)
         self.assertEqual(srcs["center|ninja"], "Ninja-PHRV-EN-FieldCenter.png")
+        self.assertEqual(srcs["center|oddeyesarcraydragon"], "AGOV-Premiere-FieldCenter-OddEyesArcrayDragon-EN.png")
         self.assertNotIn("925", en)
         self.assertNotIn("926", en)
         self.assertIn("Doom Jester (Miscellaneous Gallery:Maze of Muertos: 7 pictures, naming it MZMU-Playmat-EN.png; search: ", self.quiet[-2])
@@ -444,6 +447,14 @@ class Job(Base):
         # (each gallery read once)
         reads = [u for u in self.yp.calls if "prop=revisions" in u and "Maze" in urllib.parse.unquote(u)]
         self.assertEqual(len(reads), 1)
+        # (the log: how many found, the pages read and their field center pictures, the pages Yugipedia hasn't)
+        line = next(l for l in self.quiet if l.startswith("Field center cards:"))
+        self.assertTrue(line.startswith("Field center cards: 5 found this run. Pages read: Miscellaneous Gallery:Maze of Muertos (7 pictures; "
+                                        "field center ones: Darkuriboh-MZMU-EN-FieldCenter.png, MZMU-EN-FC2.png, HeartofGaia-MZMU-JP-FieldCenter.png, "
+                                        "HeartofGaia-MZMU-EN-FieldCenter.png); Phantom Revenge (1 pictures; field center ones: Ninja-PHRV-EN-FieldCenter.png)"), line)
+        self.assertIn("Not on Yugipedia: Maze of Muertos, ", line)
+        self.assertIn("Lost Event 2020", line)
+        self.assertNotIn("Not on Yugipedia: Miscellaneous Gallery", line)
 
     def test_only_field_centers_are_looked_up_again_after_the_token_fix(self):
         # (last run's tokens not found stay not found for two weeks; its field center cards are looked up again, once)
