@@ -157,6 +157,13 @@ jobs:
           path: card-scans
           key: card-scans-${{ github.run_id }}
 
+      # The new Card Vault's Japanese and Korean cards (next/data/ocg.json): every printing of the sets above, with its
+      # dollar price and photo, in the new app's shape. After the scans, so each card's scan is in it.
+      - name: The new Card Vault's Japanese and Korean cards
+        if: hashFiles('next/tools/build_ocg.py') != ''
+        continue-on-error: true
+        run: if [ -f ocg-cards.js ] && [ -f ocg-market.js ] && [ -f next-data/version.json ]; then python next/tools/build_ocg.py ocg-cards.js ocg-market.js next-data; fi
+
       # The grading companies' price lists (PSA, Beckett, CGC, SGC, TAG), read from their own pages once a day.
       - name: Grading companies' fees
         id: fees

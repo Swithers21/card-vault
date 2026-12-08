@@ -49,8 +49,26 @@ jobs:
           restore-keys: format-decks-
       - name: The new app's deck lists
         run: if [ -f format-decks.js ]; then python next/tools/build_decks.py format-decks.js sample/data; fi
+      - name: Bring back the Japanese and Korean card data the website keeps
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ocg-cache
+            ocg-market.js
+            ocg-cards.js
+            ocg-history
+          key: ocg-${{ github.run_id }}
+          restore-keys: ocg-
+      - name: Bring back the card scans the website keeps
+        uses: actions/cache/restore@v6
+        with:
+          path: card-scans
+          key: card-scans-${{ github.run_id }}
+          restore-keys: card-scans-
+      - name: The new app's Japanese and Korean cards
+        run: if [ -f ocg-cards.js ] && [ -f ocg-market.js ]; then python next/tools/build_ocg.py ocg-cards.js ocg-market.js sample/data; fi
       - name: A few sets' pictures
-        run: python next/tools/sample_for_dev.py sample/data sample/img && du -sh sample/img
+        run: python next/tools/sample_for_dev.py sample/data sample/img card-scans && du -sh sample/img
       - name: Put it on the next-sample branch
         run: |
           cd sample
