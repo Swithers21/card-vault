@@ -11,7 +11,9 @@ others, newest sets first; a few hundred a night until all are done.
 Yugipedia asks for at most one request a second and for sites to keep their own copy of the pictures they use rather
 than loading them from Yugipedia each time, so that is what this does: the folder is kept between runs (a picture is
 never downloaded twice), a card Yugipedia has no scan of is asked again only after two weeks, and the pictures are
-shrunk to the size the website shows them at.
+shrunk to the size the website shows them at. Each is downloaded as Yugipedia keeps it and shrunk here: its admins
+asked for that, rather than asking Yugipedia for a small copy (making those isn't for scripts: such a request is
+refused). Being bigger, fewer are downloaded a night.
 
     python card_scans.py            (the workflow; CARDVAULT_SCANS_MAX pictures at most, CARDVAULT_SCANS_MINUTES minutes)
 """
@@ -33,7 +35,7 @@ CARDS_FILE = os.environ.get("CARDVAULT_OCG_CARDS", os.path.join(HERE, "ocg-cards
 TCG_FILE = os.environ.get("CARDVAULT_TCG_DATA", os.path.join(HERE, "tcgplayer-data.js"))
 OUT_DIR = os.environ.get("CARDVAULT_SCANS_DIR", os.path.join(HERE, "card-scans"))
 YUGIPEDIA = os.environ.get("YUGIPEDIA_API", "https://yugipedia.com/api.php")
-MAX_DOWNLOADS = int(os.environ.get("CARDVAULT_SCANS_MAX", "700"))          # pictures per run; the rest come the next time
+MAX_DOWNLOADS = int(os.environ.get("CARDVAULT_SCANS_MAX", "300"))          # pictures per run (each as Yugipedia keeps it, so not too many); the rest come the next time
 MAX_MINUTES = float(os.environ.get("CARDVAULT_SCANS_MINUTES", "12"))
 API_PAUSE = float(os.environ.get("CARDVAULT_SCANS_API_PAUSE", "1.1"))      # seconds between Yugipedia's API answers
 IMG_PAUSE = float(os.environ.get("CARDVAULT_SCANS_IMG_PAUSE", "1.0"))      # ...and between pictures (Yugipedia asks for one a second)
@@ -357,15 +359,16 @@ def read_gallery(web, title):
     return files, names
 
 
-def thumb_urls(web, files):
-    """{file: small picture's address} for up to 50 files a request."""
+def image_urls(web, files):
+    """{file: its address} for up to 50 files a request: the picture as Yugipedia keeps it, shrunk here (a small copy
+    asked of Yugipedia, iiurlwidth, is refused: its admins asked for iiprop=url and the shrinking done on our end)."""
     out = {}
     for i in range(0, len(files), 50):
         batch = files[i:i + 50]
-        j = web.api(action="query", prop="imageinfo", iiprop="url", iiurlwidth=str(WIDTH), titles="|".join("File:" + f for f in batch))
+        j = web.api(action="query", prop="imageinfo", iiprop="url", titles="|".join("File:" + f for f in batch))
         for p in (j.get("query") or {}).get("pages") or []:
             info = (p.get("imageinfo") or [{}])[0] or {}
-            url = info.get("thumburl") or info.get("url") or ""
+            url = info.get("url") or ""
             if url.startswith("https://"):
                 out[re.sub(r"^File:", "", p.get("title") or "")] = url
     return out
@@ -397,9 +400,12 @@ def shrink(body):
     return out.getvalue()
 
 
+PICTURE_MOST = 12_000_000   # (bytes: a scan as Yugipedia keeps it, a big PNG; anything bigger isn't one)
+
+
 def download(web, url, out_dir, name_without_ext):
-    body, kind = web.fetch(url, IMG_PAUSE, accept="image/*")
-    if len(body) > 3_000_000 or not (body.startswith(b"\x89PNG") or body.startswith(b"\xff\xd8") or body[:6] in (b"GIF89a", b"GIF87a") or body[8:12] == b"WEBP"):
+    body, kind = web.fetch(url, IMG_PAUSE, accept="image/*", limit=PICTURE_MOST)
+    if len(body) > PICTURE_MOST or not (body.startswith(b"\x89PNG") or body.startswith(b"\xff\xd8") or body[:6] in (b"GIF89a", b"GIF87a") or body[8:12] == b"WEBP"):
         return None
     small = shrink(body)
     if small:
@@ -551,7 +557,7 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
 
 
 def fetch_plan(web, plan, idx, out_dir):
-    urls = thumb_urls(web, sorted({f for _, f, _, _, _ in plan}))
+    urls = image_urls(web, sorted({f for _, f, _, _, _ in plan}))
     got = 0
     fetched = {}
     for key, f, region, number, rarity in plan:
