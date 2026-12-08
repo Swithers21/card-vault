@@ -67,6 +67,8 @@ jobs:
           restore-keys: card-scans-
       - name: The new app's Japanese and Korean cards
         run: if [ -f ocg-cards.js ] && [ -f ocg-market.js ]; then python next/tools/build_ocg.py ocg-cards.js ocg-market.js sample/data; fi
+      - name: The new app's scans of tokens and field centers
+        run: if [ -f card-scans/en.json ]; then python next/tools/build_scans.py card-scans/en.json sample/data; fi
       - name: A few sets' pictures
         run: python next/tools/sample_for_dev.py sample/data sample/img card-scans && du -sh sample/img
       - name: Put it on the next-sample branch

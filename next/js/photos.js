@@ -5,7 +5,7 @@
 //                                                  (its Drive copy, once sent), number (the card's, for the file's name)}
 //   the pictures themselves, on each device: {id, v, blob}
 import {db, subscribe, nudge, put, remove, picsAll, picKeep, picDrop} from "./store.js";
-import {setOwnPhotos, uid} from "./ui.js";
+import {setOwnPhotos, setWrongPhotos, uid} from "./ui.js";
 
 const TRASH_KEY = "cvn.photoTrash";   // Drive copies of photos you changed or removed, to put in the Drive's bin
 const pics = new Map();               // id -> {id, v, blob}: this device's pictures
@@ -27,12 +27,15 @@ function refresh() {
     if (pic && !urls.has(+r.pid)) urls.set(+r.pid, {v: pic.v, url: URL.createObjectURL(pic.blob)});
   }
 }
+// a printing whose TCGplayer photo you've said is the wrong card's (kept in your settings, and on your other devices)
+export const wrongPhoto = pid => (db.settings.wrongPhotos || []).includes(pid);
 let started = false;
 export async function startPhotos() {
   if (started) return;
   started = true;
   for (const pic of await picsAll()) pics.set(pic.id, pic);
   setOwnPhotos(ownPhoto);
+  setWrongPhotos(wrongPhoto);
   refresh();
   subscribe(refresh);
 }

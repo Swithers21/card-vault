@@ -21,8 +21,9 @@ let twinOf = new Map();  // a European print's row (build_data.py: MRD-E065) -> 
 // product's name without its print run ("[1st Edition]") -> those with a photo
 let photoKeyOf = null, sealedKeyOf = null, cardPhotos = new Map(), sealedPhotos = new Map();
 // Japanese and Korean printings (ocg.json), after TCGplayer's: each row's language (0 English, 1 Japanese, 2 Korean),
-// its Japanese name and its photo ("b:<BIGWEB's>", "s:<scan file>", "u:<address>"); and the Japanese names to search
-let LANG = new Uint8Array(0), JA = [], PIC = [], jaNames = [];
+// its Japanese name and its photo ("b:<BIGWEB's>", "s:<scan file>", "u:<address>"; an English token's or field center
+// card's scan too, SIM: a similar one); and the Japanese names to search
+let LANG = new Uint8Array(0), JA = [], PIC = [], jaNames = [], SIM = new Uint8Array(0);
 const LANGS = ["English", "Japanese", "Korean"];
 
 const KIND = ["card", "sealed", "token"];
@@ -58,9 +59,11 @@ async function load({known}) {
   let v = null;
   try { v = await getJSON("version.json"); } catch (e) { v = known || null; }   // (offline: the last copy kept)
   if (!v) throw new Error("No card data yet");
-  const [cat, pr, ocg, ocgPr] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices),
-    // (the Japanese and Korean cards and their prices: without them if they don't come)
-    v.ocg ? getJSON("ocg.json", v.ocg).catch(() => null) : null, v.ocg && v.ocgPrices ? getJSON("ocg-prices.json", v.ocgPrices).catch(() => null) : null]);
+  const [cat, pr, ocg, ocgPr, scans] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices),
+    // (the Japanese and Korean cards and their prices, and the scans of English tokens and field center cards: without
+    // them if they don't come)
+    v.ocg ? getJSON("ocg.json", v.ocg).catch(() => null) : null, v.ocg && v.ocgPrices ? getJSON("ocg-prices.json", v.ocgPrices).catch(() => null) : null,
+    v.scans ? getJSON("scans.json", v.scans).catch(() => null) : null]);
   C = cat; SETS = null; MARKET = null; VERSION = v; DECKS = null; decksP = null; EDS = pr.editions.slice(); HISTORY = pr.history || {}; GENERATED = pr.generated;
   P = new Map();
   pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
@@ -107,6 +110,14 @@ async function load({known}) {
   setCodes = new Map();
   C.sets.forEach((s, i) => { const k = String(s[2] || "").toLowerCase(), l = setCodes.get(k); if (l) l.push(i); else setCodes.set(k, [i]); });
   jaNames = JA.map(t => t ? jaKey(t) : "");
+  // (Yugipedia's scans of English tokens and field center cards: shown where TCGplayer has no photo, or its photo is
+  // marked wrong; one found by name is a similar photo)
+  if (PIC.length < n) PIC = PIC.concat(new Array(n - PIC.length).fill(""));
+  SIM = new Uint8Array(n);
+  if (scans && scans.scans) for (const [pid, sc] of Object.entries(scans.scans)) {
+    const r = byId.get(+pid);
+    if (r != null && !LANG[r] && sc && sc[0]) { PIC[r] = "s:" + sc[0]; SIM[r] = sc[1] ? 1 : 0; }
+  }
   return {version: v, generated: GENERATED, history: HISTORY, sets: C.sets.length, printings: n};
 }
 const langOfSet = i => C.sets[i][6] === "ja" ? 1 : C.sets[i][6] === "ko" ? 2 : 0;
@@ -205,10 +216,14 @@ function product(r) {
     rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], tag: TAGS[tagOf[r]], goesWith: homeOf.has(r) ? C.sets[homeOf.get(r)][1] : undefined,
     goesWithDate: homeOf.has(r) ? C.sets[homeOf.get(r)][3] : undefined,
     noPhoto: !!(k & 4), prices, lang: LANGS[LANG[r] || 0]};
-  // (a Japanese or Korean printing: its Japanese name, and its own photo)
-  if (LANG[r]) { if (JA[r]) out.ja = JA[r]; if (PIC[r]) out.pic = picUrl(PIC[r]); }
+  // (a Japanese or Korean printing's Japanese name; a photo of its own: a Japanese or Korean printing's, or Yugipedia's
+  // scan of an English token or field center card, maybe a similar one)
+  if (LANG[r] && JA[r]) out.ja = JA[r];
+  if (PIC[r]) { out.pic = picUrl(PIC[r]); if (SIM[r]) out.picSimilar = true; }
   // (no TCGplayer photo: others to show, then the copy of the card's picture kept with the site; a European print: its
   // North American card's first)
+  // (a card's other printings' photos, after its own: for when its TCGplayer photo is marked wrong, or doesn't load)
+  if (!(k & 4) && (k & 3) !== 1 && !tagOf[r]) { const a = photosFor(r); if (a.length) out.alt = a; }
   if (k & 4) {
     out.alt = photosFor(r);
     if (twinOf.has(r)) { const na = twinOf.get(r); if (!(c.kind[na] & 4)) out.alt = [c.id[na]].concat(out.alt.filter(x => x !== c.id[na])); }

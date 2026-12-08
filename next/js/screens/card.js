@@ -8,7 +8,7 @@ import {useProducts, priceOf, editionsOf, printings, condName, condFactor, copyV
 import {back, go} from "../nav.js";
 import {AddSheet, PlacePicker, PrintCode, printCode} from "./add.js";
 import {PhotoSheet} from "./photo.js";
-import {ownPhoto} from "../photos.js";
+import {ownPhoto, wrongPhoto} from "../photos.js";
 import {OpenButton, OpeningsOf, OpenOrSell} from "./opening.js";
 import {InDecks} from "./decks.js";
 
@@ -27,6 +27,14 @@ export function CardScreen({id, item}) {
   const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>
     <h1>${p ? p.goesWith || p.setName : ""}</h1></header>`;
   if (!p) return head;
+  // (TCGplayer's photo the wrong card's: not shown for this printing, here or anywhere, Yugipedia's scan or another
+  // printing's photo instead; undone the same way)
+  const wrong = wrongPhoto(id);
+  const markWrong = () => {
+    const was = db.settings.wrongPhotos || [];
+    setSetting("wrongPhotos", wrong ? was.filter(x => x !== id) : was.concat([id]));
+    if (!wrong) toast("TCGplayer's photo hidden for this card", () => setSetting("wrongPhotos", was));
+  };
   const eds = editionsOf(p), showEd = ed || (copy && copy.ed) || eds[0];
   const pr = priceOf(p, showEd);
   const foil = foilOf(p.rarity);
@@ -65,6 +73,7 @@ export function CardScreen({id, item}) {
           ${wanted ? html`<a class="btn" href="#/hunt">On your want list${wanted.target != null ? " · " + money(wanted.target) : ""}</a>`
             : html`<button class="btn" type="button" onClick=${() => toast("Added to your want list", put("wants", {id: uid(), pid: id, target: null, note: "", added: new Date().toISOString()}))}>Want it</button>`}
           <button class="btn btn-quiet" type="button" onClick=${() => setPhoto(true)}><${Icon} name="camera"/>${ownPhoto(p.id) ? "Your photo" : "Add your photo"}</button>
+          ${!p.noPhoto && p.kind !== "sealed" ? html`<button class="btn btn-quiet" type="button" aria-pressed=${wrong} onClick=${markWrong}>${wrong ? "Undo wrong photo" : "Wrong photo"}</button>` : null}
           ${!p.lang || p.lang === "English" ? html`<a class="btn btn-quiet" href=${tcgplayerUrl(p)} target="_blank" rel="noopener"><${Icon} name="link"/>TCGplayer</a>`
             : html`<a class="btn btn-quiet" href=${"https://yugipedia.com/index.php?search=" + encodeURIComponent(p.number || cleanName(p.name))} target="_blank" rel="noopener"><${Icon} name="link"/>Yugipedia</a>`}
           ${raw ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setSetting("gradingPlan", [...new Set((db.settings.gradingPlan || []).concat(raw.id))]); go("insights/grading"); }}>Get it graded</button>` : null}

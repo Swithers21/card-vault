@@ -91,6 +91,8 @@ class Show(unittest.TestCase):
         page.reload()
         page.wait_for_selector(".show-line")
         self.assertEqual(len(self.lines(page)), 2)
+        # (once the prices have come in again: a slow machine shows the stack a moment before)
+        page.wait_for_function("() => (document.querySelector('.show-total') || {}).innerText.includes('$37.00')", timeout=10000)
         self.assertIn("Market $37.00 Your offer at 60% $22.20", self.total(page))
 
     def test_bought_it(self):

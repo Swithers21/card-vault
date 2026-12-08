@@ -163,7 +163,7 @@ export function takeIn(store, recs) {
 }
 // settings both devices share, each with when it last changed (the newer one wins): the shop's fees, how many copies of
 // a card you keep (screens/spares.js), and the sets you've seen (screens/sets.js: new sets)
-const SHARED = ["fees", "keep", "setsSeen"];
+const SHARED = ["fees", "keep", "setsSeen", "wrongPhotos"];
 export const sharedSettings = () => {
   const o = {};
   for (const k of SHARED) { o[k] = db.settings[k]; o[k + "Mod"] = db.settings[k + "Mod"] || 0; }

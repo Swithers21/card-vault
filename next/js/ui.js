@@ -67,20 +67,24 @@ const tcgImg = (id, s) => IMG ? IMG.replace("{id}", id).replace("{size}", s) : "
 const SIZES = {s: ["200w"], m: ["400w", "200w"], l: ["in_1000x1000", "400w", "200w"]};
 export const sizeFor = px => px <= 210 ? "s" : px <= 420 ? "m" : "l";
 // the pictures to try for a printing, in order: [[address, similar?, yours?]]. Your own photo of it, if you added one
-// (photos.js); its own TCGplayer photo (as sharp as it's shown: size), or a Japanese or Korean printing's own (p.pic:
-// BIGWEB's, or Yugipedia's scan); for one TCGplayer has no photo of, another
+// (photos.js); its own TCGplayer photo (as sharp as it's shown: size; not one you've said is the wrong card's), or a
+// photo of its own (p.pic: a Japanese or Korean printing's, BIGWEB's or Yugipedia's scan; Yugipedia's scan of an English
+// token or field center card, p.picSimilar when found by name); for one TCGplayer has no photo of, another
 // product's (data.js: p.alt) then the copy of the card's picture kept with the site (p.pkey: YGOPRODeck's, for cards no
 // printing of which has a photo yet), "similar" photos. If none loads, a drawn stand-in.
 let ownPhoto = () => null;
 export const setOwnPhotos = f => { ownPhoto = f; };
+// (the printings whose TCGplayer photo you've said is the wrong card's: photos.js tells it, from your settings)
+let wrongPhoto = () => false;
+export const setWrongPhotos = f => { wrongPhoto = f; };
 export function photosOf(p, size) {
   if (!p) return [];
   const sizes = SIZES[size === "big" ? "l" : size] || SIZES.m;
   const out = [], add = (id, similar) => { for (const s of sizes) out.push([tcgImg(id, s), similar]); };
   const mine = ownPhoto(p.id);
   if (mine) out.push([mine, false, true]);
-  if (!p.noPhoto) add(p.id, false);
-  if (p.pic) out.push([p.pic, false]);   // (a Japanese or Korean printing's own photo)
+  if (!p.noPhoto && !wrongPhoto(p.id)) add(p.id, false);
+  if (p.pic) out.push([p.pic, !!p.picSimilar]);   // (a Japanese or Korean printing's own photo; Yugipedia's scan of a token or field center)
   for (const id of p.alt || []) add(id, true);
   if (p.pkey) out.push(["../card-images/" + p.pkey + ".jpg", true]);
   return out;

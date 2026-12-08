@@ -70,13 +70,27 @@ JP_GALLERY = ["JinzoYAC1-JP-UR-MangaStyle-Monochrome-x.png",   # (a broken name:
               "PerfectEclosionPerfectlyUltimateGreatMoth-YAC1-JP-UR.png", "MaxMetalmorph-YAC1-JP-SR.png", "Back-JP.png", "Jinzo-YAC1-JP-UR-VG.png"]
 JP_WIKITEXT = "{{Set gallery|rarity=Super Rare|\nYAC1-JP001; Exodia the Obliterator; Ultra Rare\nYAC1-JP002; Perfect Eclosion - Perfectly Ultimate Great Moth; Ultra Rare\nYAC1-JP070; Max Metalmorph\n}}"
 KR_GALLERY = ["MaxMetalmorph-YAC1-KR-SR.png"]     # (no Korean scan of Jinzo: the Japanese print's stands in)
+# English tokens: a gallery by number; field center cards (no number): files found by searching
+EN_GALLERY = ["TokenJoeyandRedEyesBlackDragon-TKN5-EN-UR-1E.png", "TokenYamiYugiandDarkMagician-TKN5-EN-UR-1E.png", "Back-EN.png"]
+EN_WIKITEXT = "{{Set gallery|rarity=Ultra Rare|\nTKN5-EN052; Token (Joey and Red-Eyes Black Dragon)\nTKN5-EN047; Token (Yami Yugi and Dark Magician)\n}}"
+EN_FILES = ["File:FieldCenter-AshBlossomJoyousSpring-JUDGE-EN.png", "File:FieldCenter-AshBlossomJoyousSpring-OTS-JP.png"]
+# TCGplayer's: two tokens (one with no photo), two field center cards with no number and no photo (one Yugipedia has)
+TCG_TOKENS = {"groups": [[1, "Beyond the Brave", "BETB", "2026-11-01"], [2, "Judge Promotional Cards", "", "2019-01-01"]], "rarities": ["Ultra Rare", ""],
+              "products": [[901, 0, "Token: Joey and Red-Eyes Black Dragon", "TKN5-EN052", 0, [], 0, 1],
+                           [902, 0, "Token: Yami Yugi and Dark Magician", "TKN5-EN047", 0, []],
+                           [903, 1, "Official Judge Field Center Token: Ash Blossom & Joyous Spring", "", 1, [], 0, 1],
+                           [904, 1, "Official Judge Field Center Token: Nobody Knows (2019 UDS Qualifier)", "", 1, [], 0, 1],
+                           [905, 0, "Dark Magician", "BETB-EN001", 0, []]]}
 
 
 class FakeYugipedia:
     def __init__(self):
-        self.lists = {"YAC1-JP": "Set Card Lists:Original Artwork Collection (OCG-JP)", "YAC1-KR": "Set Card Lists:Original Artwork Collection (OCG-KR)"}
+        self.lists = {"YAC1-JP": "Set Card Lists:Original Artwork Collection (OCG-JP)", "YAC1-KR": "Set Card Lists:Original Artwork Collection (OCG-KR)",
+                      "TKN5-EN": "Set Card Lists:Token Pack 5 (TCG-EN)"}
         self.galleries = {"Set Card Galleries:Original Artwork Collection (OCG-JP)": (JP_GALLERY, JP_WIKITEXT),
-                          "Set Card Galleries:Original Artwork Collection (OCG-KR)": (KR_GALLERY, "")}
+                          "Set Card Galleries:Original Artwork Collection (OCG-KR)": (KR_GALLERY, ""),
+                          "Set Card Galleries:Token Pack 5 (TCG-EN)": (EN_GALLERY, EN_WIKITEXT)}
+        self.searches = []
         self.calls = []
         self.down = False
         self.pictures = 0
@@ -106,6 +120,12 @@ class FakeYugipedia:
             if start + 4 < len(files):
                 j["continue"] = {"imcontinue": str(start + 4), "continue": "||"}
             return json.dumps(j).encode(), "application/json"
+        if q.get("list") == "search":
+            # (Yugipedia's files whose names match: a field center card's, and other files of the same card)
+            self.searches.append((q.get("srsearch"), q.get("srnamespace")))
+            hits = [t for t in EN_FILES if all(w.lower() in t.lower() for w in ["fieldcenter"] if "field center" in q["srsearch"]) and
+                    cs.loose(q["srsearch"].replace('"field center"', "")) in cs.loose(t)] + ["File:AshBlossomJoyousSpring-RA04-EN-UR-1E.png"]
+            return json.dumps({"query": {"search": [{"title": t} for t in hits]}}).encode(), "application/json"
         if q.get("prop") == "revisions":
             _, text = self.galleries.get(q["titles"], ([], ""))
             return json.dumps({"query": {"pages": [{"title": q["titles"], "revisions": [{"slots": {"main": {"content": text}}}]}]}}).encode(), "application/json"
@@ -294,6 +314,45 @@ class Job(Base):
         self.assertIn("the rest wait for the next run", self.quiet[-1])
         self.run_job()
         self.assertTrue(all(v.startswith("scan:") or v == FULLAHEAD for k, v in self.chase().items()))
+
+    def english(self):
+        with open(os.path.join(self.out, "en.json")) as f:
+            return json.load(f)["scans"]
+
+    def test_english_tokens_and_field_centers(self):
+        self.write(self.tcg, "TCG_DATA", TCG_TOKENS)
+        self.run_job()
+        en = self.english()
+        # (a token by its number, from its set's English gallery: its own print)
+        self.assertEqual(en["901"], ["en-tkn5-en052-ultra-rare.jpg", 0])
+        self.assertEqual(en["902"], ["en-tkn5-en047-ultra-rare.jpg", 0])
+        # (a field center card by the card it shows, among Yugipedia's files: an English one, marked a similar photo)
+        self.assertEqual(en["903"][1], 1)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, en["903"][0])))
+        idx = self.index()
+        self.assertEqual(idx["scans"]["center|ashblossomjoyousspring"]["src"], "FieldCenter-AshBlossomJoyousSpring-JUDGE-EN.png")
+        self.assertIn(('"field center" Ash Blossom & Joyous Spring', "6"), self.yp.searches)
+        # (one Yugipedia has no scan of: asked again in two weeks; a card that's neither: not looked for)
+        self.assertNotIn("904", en)
+        self.assertIn("center|nobodyknows", idx["miss"])
+        self.assertNotIn("905", en)
+        self.assertIn("English tokens and field centers: 3 new, 1 with no scan on Yugipedia yet, 3 of their printings with a scan", self.quiet[-1])
+        # (the next run: nothing asked again)
+        before = len(self.yp.calls)
+        self.run_job()
+        self.assertFalse(any("search" in u or "TKN5" in u for u in self.yp.calls[before:]))
+        self.assertEqual(self.english(), en)
+
+    def test_english_ones_with_no_photo_first_and_the_rest_last(self):
+        self.write(self.tcg, "TCG_DATA", TCG_TOKENS)
+        # (room for three: the two with no TCGplayer photo, then the first Japanese one; the token with a photo waits)
+        self.run_job(max_downloads=3)
+        en = self.english()
+        self.assertIn("901", en)
+        self.assertIn("903", en)
+        self.assertNotIn("902", en)
+        self.assertEqual(self.yp.pictures, 3)
+        self.assertTrue(any(not v.get("en") for v in self.index()["scans"].values()))
 
     def test_the_cards_with_no_photo_at_all_come_first(self):
         # TCGplayer has a photo of Exodia's English print, none of Jinzo's: Jinzo's come first
