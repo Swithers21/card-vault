@@ -73,11 +73,14 @@ JP_WIKITEXT = "{{Set gallery|rarity=Super Rare|\nYAC1-JP001; Exodia the Oblitera
 KR_GALLERY = ["MaxMetalmorph-YAC1-KR-SR.png"]     # (no Korean scan of Jinzo: the Japanese print's stands in)
 # English tokens: a gallery by number (an English set's galleries are by edition: "(TCG-EN-1E)"); field center cards (no
 # number), and tokens their set's gallery hasn't: files found by searching
-EN_GALLERY = ["TokenJoeyandRedEyesBlackDragon-TKN5-EN-UR-1E.png", "TokenYamiYugiandDarkMagician-TKN5-EN-UR-1E.png",
-              "TokenPegasusandToonSummonedSkull-TKN5-EN-UR-1E.png", "Back-EN.png"]
+# (a token's file says who's on it last, as Yugipedia's do)
+EN_GALLERY = ["Token-TKN5-EN-UR-1E-JoeyandRedEyesBlackDragon.png", "Token-TKN5-EN-UR-1E-YamiYugiandDarkMagician.png",
+              "Token-TKN5-EN-UR-1E-PegasusandToonSummonedSkull.png", "Back-EN.png"]
+# (a card number's own page, for a token its set's gallery doesn't have yet: its pictures)
+EN_PAGES = {"TKN5-EN054": ["Token-TK04-JP-R-KalinandInfernityDoomDragon.png", "Token-LDK9-EN-UR-1E-KalinandInfernityDoomDragon.png", "CG Star.svg"],
+            "TKN5-EN050": ["Token-TK01-JP-R-YutoandDarkRebellionXyzDragon.png", "Token-TKN5-EN-UR-1E-YutoandDarkRebellionXyzDragon.png"]}
 EN_WIKITEXT = "{{Set gallery|rarity=Ultra Rare|\nTKN5-EN052; Token (Joey and Red-Eyes Black Dragon)\nTKN5-EN047; Token (Yami Yugi and Dark Magician)\n}}"
-EN_FILES = ["File:FieldCenter-AshBlossomJoyousSpring-JUDGE-EN.png", "File:FieldCenter-AshBlossomJoyousSpring-OTS-JP.png",
-            "File:TokenKalinandInfernityDoomDragon-TK04-JP-R.png"]
+EN_FILES = ["File:FieldCenter-AshBlossomJoyousSpring-JUDGE-EN.png", "File:FieldCenter-AshBlossomJoyousSpring-OTS-JP.png"]
 # TCGplayer's: two tokens (one with no photo), two field center cards with no number and no photo (one Yugipedia has),
 # filed with the sealed products, as TCGplayer does; a token with no number (filed the same way) and a box of them
 TCG_TOKENS = {"groups": [[1, "Beyond the Brave", "BETB", "2026-11-01"], [2, "Judge Promotional Cards", "", "2019-01-01"]], "rarities": ["Ultra Rare", ""],
@@ -98,6 +101,7 @@ class FakeYugipedia:
                           "Set Card Galleries:Original Artwork Collection (OCG-KR)": (KR_GALLERY, ""),
                           "Set Card Galleries:Token Pack 5 (TCG-EN-1E)": (EN_GALLERY, EN_WIKITEXT)}
         self.searches = []
+        self.page_asks = []
         self.calls = []
         self.down = False
         self.pictures = 0
@@ -118,8 +122,15 @@ class FakeYugipedia:
             title = next((t for k, t in self.lists.items() if number.startswith(k)), None)
             res = {title + "#abc": {"printouts": {"Card number": [number]}}, "Yu-Gi-Oh! Card Database": {"printouts": {}}} if title else []
             return json.dumps({"query": {"results": res}}).encode(), "application/json"
+        if q.get("prop") == "images" and q["titles"] in EN_PAGES:
+            # (a card number's page, by its redirect)
+            self.page_asks.append(q["titles"])
+            return json.dumps({"query": {"redirects": [{"from": q["titles"], "to": "Token"}],
+                                         "pages": [{"title": "Token", "images": [{"title": "File:" + f} for f in EN_PAGES[q["titles"]]]}]}}).encode(), "application/json"
         if q.get("prop") == "images":
             files, _ = self.galleries.get(q["titles"], ([], ""))
+            if not files and q.get("redirects"):
+                self.page_asks.append(q["titles"])
             # (in pages of 4, like a big gallery's)
             start = int(q.get("imcontinue", "0"))
             page = files[start:start + 4]
@@ -198,6 +209,14 @@ class Matching(unittest.TestCase):
         self.assertEqual(cs.parse_file("File:HarpieLady-RDKP25-JP-FORR.png")["set"], "RDKP25")
         self.assertIsNone(cs.parse_file("File:Back-JP.png"))
         self.assertIsNone(cs.parse_file("File:Jinzo-YAC1-JP-UR-VG.png"))          # (a video-game render)
+        # (a token's file says who's on it last)
+        t = cs.parse_file("File:Token-TKN5-EN-SR-UE-BastionandWaterDragon.png")
+        self.assertEqual((t["name"], t["set"], t["region"], t["rarity"], t["extra"]), ("tokenbastionandwaterdragon", "TKN5", "EN", "SR", ["UE"]))
+        self.assertEqual(t["name"], cs.loose('Token (Bastion and "Water Dragon")'))
+        self.assertEqual(cs.parse_file("File:KuribohToken-OP30-EN-SR-UE.png")["name"], "kuribohtoken")
+        self.assertEqual(cs.parse_file("File:Token-AB12-JP-C.png")["name"], "token")
+        self.assertEqual(cs.parse_file("File:Token-AB12-JP-C-Reprint.png")["name"], "token")
+        self.assertEqual(cs.parse_file("File:Token-AB12-JP-C-Alt-YugiandDarkMagician.png")["name"], "tokenyugianddarkmagician")
         self.assertIsNone(cs.parse_file("File:Some-picture.svg"))
 
     def test_names_are_compared_the_way_file_names_spell_them(self):
@@ -366,18 +385,26 @@ class Job(Base):
         tcg = dict(TCG_TOKENS, products=[
             # ("&" in TCGplayer's name, "and" in Yugipedia's; the set's gallery doesn't give its name)
             [908, 0, "Token: Pegasus & Toon Summoned Skull", "TKN5-EN032", 0, [], 0, 1],
-            # (not in its set's gallery yet: another printing of it, by name, a similar photo)
+            # (not in its set's gallery yet: its own page's picture, another printing's, a similar photo; or this one's)
             [909, 0, 'Token: Kalin and "Infernity Doom Dragon"', "TKN5-EN054", 0, [], 0, 1],
-            # (in no set list Yugipedia has, and nothing by name)
+            [911, 0, 'Token: Yuto and "Dark Rebellion Xyz Dragon"', "TKN5-EN050", 0, [], 0, 1],
+            # (in no set list Yugipedia has, and nothing on its page)
             [910, 0, "Token: Nobody", "TKN9-EN001", 0, [], 0, 1]])
         self.write(self.tcg, "TCG_DATA", tcg)
         self.run_job()
         en = self.english()
+        srcs = {k: v["src"] for k, v in self.index()["scans"].items()}
         self.assertEqual(en["908"][1], 0)
-        self.assertIn("TokenPegasusandToonSummonedSkull-TKN5-EN-UR-1E.png", [v["src"] for v in self.index()["scans"].values()])
+        self.assertEqual(srcs["TKN5-EN032|ultra rare"], "Token-TKN5-EN-UR-1E-PegasusandToonSummonedSkull.png")
         self.assertEqual(en["909"][1], 1)
+        self.assertEqual(srcs["TKN5-EN054|ultra rare"], "Token-LDK9-EN-UR-1E-KalinandInfernityDoomDragon.png")      # (an English one first)
+        self.assertEqual(en["911"][1], 0)
+        self.assertEqual(srcs["TKN5-EN050|ultra rare"], "Token-TKN5-EN-UR-1E-YutoandDarkRebellionXyzDragon.png")
         self.assertNotIn("910", en)
-        self.assertIn("TKN9-EN001 (no English set list; search: AshBlossomJoyousSpring-RA04-EN-UR-1E.png)", self.quiet[-2])
+        self.assertIn("TKN9-EN001 (no English set list; nothing on its page)", self.quiet[-2])
+        # (a numbered token's own page asked for only when its gallery hasn't it; not searched for by name)
+        self.assertEqual(sorted(self.yp.page_asks), ["TKN5-EN050", "TKN5-EN054", "TKN9-EN001"])
+        self.assertEqual(self.yp.searches, [])
         # (only the edition galleries Yugipedia has are read)
         self.assertFalse(any("TCG-EN-UE" in urllib.parse.unquote(u) and "prop=images" in u for u in self.yp.calls))
 
