@@ -566,7 +566,7 @@ export function FlipBinder({pages, per, cols, pocket, look}) {
   const lk = look || lookOf(null), sleeve = lk.sleeve[2];
   const cls = "flip" + (lk.page ? " paged" + (lk.page[0] === "black" ? " page-dark" : "") : "") + (sleeve ? " sleeved" + (lk.sleeve[0] === "clear" ? " sleeve-clear" : "") : "");
   const style = "--cols:" + cols + ";--ratio:" + (2 * pw / ph).toFixed(3) + ";--fpad:" + u(7) + ";--fgap:" + u(5) + ";--cover:" + lk.binder[2]
-    + (lk.page ? ";--page-bg:" + lk.page[2] : "") + (sleeve ? ";--sleeve-c:" + sleeve + ";--sleeve-w:" + u(59 * 0.05) : "");
+    + (lk.page ? ";--page-bg:" + lk.page[2] : "") + (sleeve ? ";--sleeve-c:" + sleeve : "");
   return html`<div class=${cls} style=${style}>
     <div class="spread" onPointerDown=${down} onPointerUp=${up} onPointerCancel=${() => { swipe.current = null; }} onDragStart=${e => e.preventDefault()}>
       ${side(L, "left")}${side(R, "right")}

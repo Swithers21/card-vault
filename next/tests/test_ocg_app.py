@@ -197,7 +197,13 @@ class JapaneseAndKorean(unittest.TestCase):
         self.assertIn("Showing 1 card of 7 cards", page.inner_text(".filter-sum"))
         page.locator(".filter-line .chip-off", has_text="Secret Color").click()
         page.wait_for_function("document.querySelectorAll('.tile').length === 3")
-        # (kept between visits)
+        # (kept between visits: once it's saved on the phone (a moment; a busy machine reloading sooner lost it))
+        page.wait_for_function("""() => new Promise(res => { const r = indexedDB.open('cardvault-next');
+          r.onsuccess = () => { const g = r.result.transaction('meta').objectStore('meta').get('settings');
+            g.onsuccess = () => { const v = g.result && g.result.v; r.result.close();
+              res(!!v && JSON.stringify(v.cardsFilter) === JSON.stringify(window.cvn.store.db.settings.cardsFilter)); };
+            g.onerror = () => res(false); };
+          r.onerror = () => res(false); })""", timeout=10000)
         page.reload()
         page.wait_for_function("window.cvn && window.cvn.store.db.loaded && window.cvn.data.info.ready", timeout=15000)
         page.wait_for_function("document.querySelectorAll('.tile').length === 3")
