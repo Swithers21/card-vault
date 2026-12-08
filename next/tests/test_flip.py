@@ -148,8 +148,20 @@ class Flip(unittest.TestCase):
         self.assertEqual(page.evaluate("window.cvn.store.db.lists[0].look"), {"binder": "blue", "page": "black", "sleeve": "red"})
         self.assertEqual(style(".spread", "outlineColor"), "rgb(31, 78, 140)")
         self.assertEqual(style(".fpage", "backgroundColor"), "rgb(20, 21, 24)")
-        # the card you have, in a red sleeve; the ones still to get are empty pockets, with no sleeve
-        self.assertIn("rgb(179, 32, 42)", style(".fpage .pocket:not(.missing) .sleeve", "boxShadow", "::before"))
+        # the card you have, in a red sleeve: the sleeve's colour round the card, a little smaller inside it, never over the
+        # card's own edge; the ones still to get are empty pockets, with no sleeve
+        self.assertEqual(style(".fpage .pocket:not(.missing) .sleeve", "backgroundColor"), "rgb(179, 32, 42)")
+        self.assertNotIn("rgb(179, 32, 42)", style(".fpage .pocket:not(.missing) .sleeve", "boxShadow", "::before"))
+        inside = page.evaluate("""(() => { const s = document.querySelector('.fpage .pocket:not(.missing) .sleeve'), c = s.querySelector('img, .stand-in');
+            const a = s.getBoundingClientRect(), b = c.getBoundingClientRect();
+            return [b.left - a.left, a.right - b.right, b.top - a.top, a.bottom - b.bottom, b.width / b.height]; })()""")
+        left, right, top, bottom, shape = inside
+        self.assertGreater(left, 1)
+        self.assertAlmostEqual(left, right, delta=0.5)
+        self.assertGreater(top, bottom + 1)                   # (more room at the sleeve's open top)
+        self.assertGreater(bottom, 1)
+        self.assertAlmostEqual(shape, 59 / 86, delta=0.01)   # (the card's own shape: none of it cut off)
+        self.assertNotEqual(style(".fpage .pocket.missing .sleeve", "backgroundColor"), "rgb(179, 32, 42)")
         self.assertEqual(style(".fpage .pocket.missing .sleeve", "content", "::before"), "none")
         # back to no sleeves
         page.click("[aria-label='Binder layout']")

@@ -412,10 +412,20 @@ a{color:inherit}
 .flip.page-dark .fpage-n{color:#8C93A0}
 .flip.page-dark .stand-in{color:#C9CDD5}
 .flip.page-dark .pocket.missing .sleeve{outline-color:#3A3F49}
+/* a card in a coloured sleeve, as one is: the sleeve a little bigger than the card, its coloured back showing round the
+   card's own edge (never over it), the card sitting low in it with more room at the open top, and the sleeve's clear
+   front's sheen over both */
+.flip.sleeved .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve{background:var(--sleeve-c)}
+.flip.sleeved .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve > img,
+.flip.sleeved .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve > .stand-in{transform:scale(.92);transform-origin:50% 66%;
+  border-radius:calc(var(--r-card) * .8);box-shadow:0 0 0 .5px rgba(0,0,0,.35)}
+.flip.sleeved .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve > .stand-in{background:var(--sleeve)}
 .flip.sleeved .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;
-  box-shadow:inset 0 0 0 var(--sleeve-w) var(--sleeve-c),inset 0 0 0 calc(var(--sleeve-w) + 1px) rgba(0,0,0,.3);
-  background:linear-gradient(125deg,rgba(255,255,255,.24),rgba(255,255,255,0) 38%)}
-.flip.sleeve-clear .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve::before{box-shadow:inset 0 0 0 var(--sleeve-w) rgba(255,255,255,.5),inset 0 0 0 calc(var(--sleeve-w) + 1px) rgba(0,0,0,.14)}
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.28),inset 0 1px 0 1px rgba(255,255,255,.18);
+  background:linear-gradient(125deg,rgba(255,255,255,.22),rgba(255,255,255,0) 38%)}
+/* (a clear sleeve: a faint frosted edge round the card) */
+.flip.sleeve-clear .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve{background:rgba(255,255,255,.55)}
+.flip.sleeve-clear .fpage .pocket:not(.missing):not(.pocket-gap) .sleeve::before{box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
 .swatches{display:flex;flex-wrap:wrap;gap:10px}
 .swatch{width:38px;height:38px;border-radius:50%;border:2px solid var(--hair);background:var(--c);padding:0;position:relative}
 .swatch[aria-pressed="true"]{box-shadow:0 0 0 3px var(--case),0 0 0 5px var(--ink)}
