@@ -79,8 +79,9 @@ NOT_TOKEN = re.compile(r"\b(box|pack|case|tin|deck|bundle|collection|display|set
 # the way English tokens and field center cards are looked up: when it changes, the ones not found before (and the
 # English sets' galleries kept) are looked up again. 2: an English set's galleries are by edition, "(TCG-EN-1E)";
 # 3: a token's file name says who's on it last; a card number's own page; 4: a field center card in its set's
-# Miscellaneous Gallery (only the field center cards looked up again)
-EN_LOOK = 4
+# Miscellaneous Gallery (only the field center cards looked up again); 5: its Premiere! event's page too, and the log
+# of the pages read (the field center cards looked up again, once more)
+EN_LOOK = 5
 EN_EDITIONS = ["1E", "UE", "LE"]
 OVERFRAME = re.compile(r"\s*\(overframe\)\s*$", re.I)
 

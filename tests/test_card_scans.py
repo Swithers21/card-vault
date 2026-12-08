@@ -460,7 +460,7 @@ class Job(Base):
         # (last run's tokens not found stay not found for two weeks; its field center cards are looked up again, once)
         self.write(self.tcg, "TCG_DATA", TCG_TOKENS)
         os.makedirs(self.out)
-        old = {"v": cs.INDEX_VERSION, "scans": {}, "en": 3, "sets": {},
+        old = {"v": cs.INDEX_VERSION, "scans": {}, "en": cs.EN_LOOK - 1, "sets": {},
                "miss": {"TKN5-EN052|ultra rare": cs.today(), "center|ashblossomjoyousspring": cs.today()}}
         with open(os.path.join(self.out, "index.json"), "w") as f:
             json.dump(old, f)
