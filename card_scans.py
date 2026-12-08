@@ -70,6 +70,14 @@ MANGA = re.compile(r"\s*\(manga (monochrome|color)\)\s*$", re.I)
 # (the new Card Vault's: a token, a field center card, by name)
 TOKEN_NAME = re.compile(r"^(?:art )?token\s*(?::|\(|$)|\btoken(?:\s*\([^()]*\))*$", re.I)
 CENTER_NAME = re.compile(r"\bfield center\b", re.I)
+# (TCGplayer files its tokens with no number, field center cards among them, with its sealed products: one whose name
+# says it's a token, not a box of them, as next/tools/build_data.py tells them apart)
+SEALED_TOKEN = re.compile(r"\btokens?\b", re.I)
+NOT_TOKEN = re.compile(r"\b(box|pack|case|tin|deck|bundle|collection|display|set of|lot)\b", re.I)
+# the way English tokens and field center cards are looked up: when it changes, the ones not found before (and the
+# English sets' galleries kept) are looked up again. 2: an English set's galleries are by edition, "(TCG-EN-1E)"
+EN_LOOK = 2
+EN_EDITIONS = ["1E", "UE", "LE"]
 OVERFRAME = re.compile(r"\s*\(overframe\)\s*$", re.I)
 
 
@@ -342,7 +350,18 @@ def gallery_titles(web, number, region):
             g = "Set Card Galleries:" + title[len("Set Card Lists:"):]
             if g not in titles:
                 titles.append(g)
-    return titles[:3]
+    titles = titles[:3]
+    if region != "en" or not titles:
+        return titles
+    # (an English set's galleries are one per edition: "Set Card Galleries:X (TCG-EN-1E)", "(TCG-EN-UE)", "(TCG-EN-LE)";
+    # the ones Yugipedia has, 1st Edition first)
+    ask = [t[:-len("(TCG-EN)")] + "(TCG-EN-%s)" % ed for t in titles for ed in EN_EDITIONS] + titles
+    j = web.api(action="query", titles="|".join(ask))
+    have = {str(p.get("title") or "") for p in (j.get("query") or {}).get("pages") or [] if not p.get("missing") and not p.get("invalid")}
+    for n in (j.get("query") or {}).get("normalized") or []:
+        if n.get("to") in have:
+            have.add(n.get("from"))
+    return [t for t in ask if t in have]
 
 
 def read_gallery(web, title):
@@ -438,7 +457,8 @@ def read_index(out_dir):
         idx = {}
     if not isinstance(idx, dict) or idx.get("v") != INDEX_VERSION:
         idx = {}
-    idx = {"v": INDEX_VERSION, "scans": dict(idx.get("scans") or {}), "miss": dict(idx.get("miss") or {}), "sets": dict(idx.get("sets") or {})}
+    idx = {"v": INDEX_VERSION, "scans": dict(idx.get("scans") or {}), "miss": dict(idx.get("miss") or {}), "sets": dict(idx.get("sets") or {}),
+           "en": idx.get("en") if isinstance(idx.get("en"), int) else 0}
     # (a picture that isn't in the folder any more, say the kept folder was lost, is fetched again)
     idx["scans"] = {k: v for k, v in idx["scans"].items() if isinstance(v, dict) and v.get("f") and os.path.isfile(os.path.join(out_dir, v["f"]))}
     return idx
@@ -453,7 +473,7 @@ def write_index(out_dir, idx):
 
 def tidy_folder(out_dir, idx):
     """Pictures no card uses any more are removed."""
-    used = {v["f"] for v in idx["scans"].values()} | {"index.json"}
+    used = {v["f"] for v in idx["scans"].values()} | {"index.json", "en.json"}
     removed = 0
     for f in os.listdir(out_dir):
         if f not in used and not f.endswith(".tmp"):
@@ -496,9 +516,12 @@ def english_products(path):
         return []
     groups, rar, out = data.get("groups") or [], data.get("rarities") or [], []
     for row in data.get("products") or []:
-        if not isinstance(row, list) or len(row) < 5 or (len(row) > 6 and row[6] == 1):
+        if not isinstance(row, list) or len(row) < 5:
             continue
         name, number = str(row[2] or ""), str(row[3] or "").upper()
+        # (a sealed product: only a token or field center card TCGplayer files with them, never a box of them)
+        if len(row) > 6 and row[6] == 1 and (not SEALED_TOKEN.search(name) or NOT_TOKEN.search(name)):
+            continue
         kind = english_kind(name, number)
         if not kind:
             continue
@@ -522,27 +545,38 @@ def english_targets(products, index):
     return out
 
 
-def search_files(web, kind, name):
-    """A field center card's (or a token's with no number) scans among Yugipedia's files, by the card it shows: the files
-    whose names have the card's name in them and say what it is ("FieldCenter"), English ones first."""
-    card = center_card(name) if kind == "center" else re.sub(r"^token\s*:\s*", "", name, flags=re.I)
-    key, mark = loose(card), "fieldcenter" if kind == "center" else "token"
-    if len(key) < 3:
+def name_keys(text):
+    """A name the ways Yugipedia's file names may spell it: "&" left out ("AshBlossomJoyousSpring") or said ("Token
+    (Pegasus and "Toon Summoned Skull")" -> TokenPegasusandToonSummonedSkull)."""
+    return [k for k in dict.fromkeys([loose(text), loose(re.sub(r"\s*&\s*", " and ", str(text or "")))]) if k]
+
+
+def search_files(web, kind, name, seen=None):
+    """A field center card's (or a token's) scans among Yugipedia's files, by the card it shows: the files whose names
+    have the card's name in them and say what it is ("FieldCenter", "Token"), English ones first. `seen`, if given,
+    gets the file names Yugipedia gave (for the log)."""
+    card = center_card(name) if kind == "center" else re.sub(r"^token\s*:\s*|\s*token$", "", name, flags=re.I)
+    keys, mark = name_keys(card), "fieldcenter" if kind == "center" else "token"
+    if not keys or len(keys[0]) < 3:
         return []
     j = web.api(action="query", list="search", srnamespace="6", srsearch=('"field center" ' if kind == "center" else "token ") + card, srlimit="20")
     out = []
     for hit in (j.get("query") or {}).get("search") or []:
         title = re.sub(r"^File:", "", str(hit.get("title") or ""))
+        if seen is not None:
+            seen.append(title)
         stem, dot, ext = title.rpartition(".")
         flat = loose(stem)
-        if dot and ext.lower() in ("png", "jpg", "jpeg", "webp") and key in flat and mark in flat and not any(x in NOT_A_PHOTO for x in stem.upper().split("-")):
+        if dot and ext.lower() in ("png", "jpg", "jpeg", "webp") and any(k in flat for k in keys) and mark in flat \
+                and not any(x in NOT_A_PHOTO for x in stem.upper().split("-")):
             out.append(title)
     out.sort(key=lambda t: (0 if re.search(r"-(EN|NA|EU)(-|\.)", t) else 1, len(t)))
     return out
 
 
-def english_pass(web, idx, todo, budget, out_dir, galleries):
-    """Finds and fetches the scans of English tokens and field center cards, up to `budget` of them: (new, missed)."""
+def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
+    """Finds and fetches the scans of English tokens and field center cards, up to `budget` of them: (new, missed).
+    `why`, if given, gets a few words on each one not found (for the log)."""
     got = missed = 0
     plan, similar = [], set()
     for photo, key, kind, name, number, rarity in todo:
@@ -562,17 +596,26 @@ def english_pass(web, idx, todo, budget, out_dir, galleries):
                     galleries[t] = read_gallery(web, t)
                 files.extend(galleries[t][0])
                 names.update(galleries[t][1])
-            english = names.get(number) or name
-            hit = best_file(files, english, "EN", rarity) or best_file(files, english, "NA", rarity)
+            hit = None
+            for english in dict.fromkeys(x for x in [names.get(number), name, re.sub(r"\s*&\s*", " and ", name)] if x):
+                hit = best_file(files, english, "EN", rarity) or best_file(files, english, "NA", rarity) or best_file(files, english, "EU", rarity)
+                if hit:
+                    break
             f = hit["file"] if hit else None
-        if not f and (kind == "center" or not number):
-            found = search_files(web, kind, name)
+            note = "no English set list" if not titles else "%d gallery pictures, none of it" % len(files)
+        # (not in its set's gallery, or no number: Yugipedia's files of it by name, a similar photo)
+        seen = []
+        if not f:
+            found = search_files(web, kind, name, seen)
             if found:
                 f = found[0]
                 similar.add(key)
         if not f:
             idx["miss"][key] = today()
             missed += 1
+            if why is not None:
+                why.append("%s (%s%s)" % (number or center_card(name) if kind == "center" else number or name,
+                                          note + "; " if number else "", "search: " + (", ".join(seen[:3]) or "nothing")))
             continue
         kept = next((v for v in idx["scans"].values() if v.get("src") == f), None)
         if kept:
@@ -630,10 +673,17 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
     # (English tokens and field center cards: those TCGplayer has no photo of before anything else; the rest after the
     # Japanese and Korean cards)
     en_products = english_products(tcg_file)
+    if idx["en"] != EN_LOOK:
+        # (looked up a better way now: the ones not found before, and the English sets' galleries, looked up again)
+        for pid, kind, name, number, rarity, photo, day in en_products:
+            idx["miss"].pop(english_key(kind, name, number, rarity), None)
+        idx["sets"] = {k: v for k, v in idx["sets"].items() if not k.startswith("en:")}
+        idx["en"] = EN_LOOK
     en_todo = english_targets(en_products, idx)
     en_got = en_missed = 0
+    why = []
     try:
-        g, m = english_pass(web, idx, [t for t in en_todo if not t[0]], max_downloads, out_dir, galleries)
+        g, m = english_pass(web, idx, [t for t in en_todo if not t[0]], max_downloads, out_dir, galleries, why)
         en_got, en_missed = en_got + g, en_missed + m
         write_index(out_dir, idx)
     except Blocked as err:
@@ -708,7 +758,7 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
         if plan:
             got += fetch_plan(web, plan, idx, out_dir)
         if not stopped:
-            g, m = english_pass(web, idx, [t for t in en_todo if t[0]], max(0, max_downloads - got), out_dir, galleries)
+            g, m = english_pass(web, idx, [t for t in en_todo if t[0]], max(0, max_downloads - got), out_dir, galleries, why)
             en_got, en_missed = en_got + g, en_missed + m
     except Blocked as err:
         stopped = str(err) + "; the rest wait for the next run"
@@ -721,6 +771,8 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
     write_js(market_file, m_head, "OCG_MARKET", market)
     if cards is not None:
         write_js(cards_file, c_head, "OCG_CARDS", cards)
+    if why:
+        say("English tokens and field centers not found on Yugipedia (a few): " + "; ".join(why[:8]))
     say("Card scans: %d new, %d with no scan on Yugipedia yet, %d kept in all (%d chase cards and %d list rows use them), %d of %d still to look for; "
         "English tokens and field centers: %d new, %d with no scan on Yugipedia yet, %d of their printings with a scan, %d still to look for%s%s. %d requests."
         % (got, missed, len(idx["scans"]), n_market, n_cards, max(0, total_todo - got - missed), total_todo,
