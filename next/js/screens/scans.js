@@ -1,7 +1,8 @@
 // Photos from scans: choose a pile of scans (several cards laid on the scanner's glass, or one card each), and each
 // card found on them comes up in turn, lined up straight. Say which card it is (its number, or its name; what you have
 // first), save, and on to the next. A file named for its card's number ("CORI-EN003.jpg") is matched already; after a
-// card, its set's code is there to start the next one's number. A card it didn't find can be cut out by hand.
+// card, its set's code is there to start the next one's number. A card it didn't find can be cut out by hand: the card
+// you're on saved first if you've picked which it is, or kept for after.
 import {html, useState, useEffect, useRef, Icon, Sleeve, toast, cleanName, labelOf, plural} from "../ui.js";
 import {useDb} from "../store.js";
 import {search} from "../data.js";
@@ -48,15 +49,17 @@ export function ScansScreen() {
     if (scan.at + 1 < scan.cards.length) setScan(Object.assign({}, scan, {at: scan.at + 1}));
     else open(files, fileAt + 1);
   };
-  const keep = (p, blob) => {
+  // (another: one it didn't find to cut out by hand next, from the whole scan)
+  const keep = (p, blob, another) => {
     savePhoto(p, blob);
     setSaved(n => n + 1);
     if (p.number) setPrefix(prefixOf(p.number));
-    next();
+    if (another) { const cards = scan.cards.slice(); cards.splice(scan.at + 1, 0, {}); setScan(Object.assign({}, scan, {cards, at: scan.at + 1})); }
+    else next();
   };
   const skip = () => { setSkipped(n => n + 1); next(); };
-  // (one it didn't find: the whole scan, after this one, to cut out by hand)
-  const byHand = () => { const cards = scan.cards.slice(); cards.splice(scan.at + 1, 0, {}); setScan(Object.assign({}, scan, {cards, at: scan.at + 1})); };
+  // (one it didn't find, cut out by hand from the whole scan now; the card you were on, not picked yet, comes after it)
+  const byHand = () => { const cards = scan.cards.slice(); cards.splice(scan.at, 0, {}); setScan(Object.assign({}, scan, {cards})); };
   const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button><h1>Photos from scans</h1></header>`;
 
   if (!scan) return html`<div>${head}
@@ -84,18 +87,26 @@ export function ScansScreen() {
   </div>`;
 }
 
-// one card: lined up, then which card it is
+// one card: lined up, then which card it is. Cutting out another by hand saves this one first, once it's picked
 function Step({scan, card, prefix, onSave, onSkip, onByHand}) {
   const fromName = scan.cards.length === 1 ? numberInName(scan.name) : "";
   const [q, setQ] = useState(fromName || prefix);
   const [picked, setPicked] = useState(null);
-  return html`<${Cropper} src=${scan.src} start=${card.start} canSave=${!!picked} saveLabel=${picked ? "Save and next" : "Pick the card first"}
+  const [saving, setSaving] = useState(false);
+  const take = useRef(null);
+  const another = async () => {
+    if (!picked) return onByHand();
+    setSaving(true);
+    const blob = await take.current();
+    if (blob) onSave(picked, blob, true); else { setSaving(false); toast("Couldn't save that photo. Try again."); }
+  };
+  return html`<${Cropper} src=${scan.src} start=${card.start} canSave=${!!picked} saveLabel=${picked ? "Save and next" : "Pick the card first"} take=${take}
       onSave=${blob => onSave(picked, blob)}>
       <${WhichCard} q=${q} setQ=${setQ} picked=${picked} onPick=${setPicked} auto=${!!fromName}/>
     </${Cropper}>
     <div class="btn-row" style="margin-top:6px">
       <button class="btn btn-quiet" type="button" onClick=${onSkip}>Skip this card</button>
-      <button class="btn btn-quiet" type="button" onClick=${onByHand}>Cut out another card from this scan</button></div>`;
+      <button class="btn btn-quiet" type="button" disabled=${saving} onClick=${another}>${picked ? "Save this one, then cut out another" : "Cut out another card from this scan"}</button></div>`;
 }
 
 // which card it is: found by its number or name; what you have first
