@@ -78,8 +78,9 @@ SEALED_TOKEN = re.compile(r"\btokens?\b", re.I)
 NOT_TOKEN = re.compile(r"\b(box|pack|case|tin|deck|bundle|collection|display|set of|lot)\b", re.I)
 # the way English tokens and field center cards are looked up: when it changes, the ones not found before (and the
 # English sets' galleries kept) are looked up again. 2: an English set's galleries are by edition, "(TCG-EN-1E)";
-# 3: a token's file name says who's on it last; a card number's own page
-EN_LOOK = 3
+# 3: a token's file name says who's on it last; a card number's own page; 4: a field center card in its set's
+# Miscellaneous Gallery (only the field center cards looked up again)
+EN_LOOK = 4
 EN_EDITIONS = ["1E", "UE", "LE"]
 OVERFRAME = re.compile(r"\s*\(overframe\)\s*$", re.I)
 
@@ -519,7 +520,7 @@ def english_key(kind, name, number, rarity):
 
 
 def english_products(path):
-    """TCGplayer's tokens and field center cards: [(product id, kind, name, number, rarity, has a photo, set date)]."""
+    """TCGplayer's tokens and field center cards: [(product id, kind, name, number, rarity, has a photo, set date, set name)]."""
     try:
         _, data = read_js(path, "TCG_DATA")
     except (OSError, ValueError):
@@ -537,20 +538,21 @@ def english_products(path):
             continue
         rarity = rar[row[4]] if isinstance(row[4], int) and 0 <= row[4] < len(rar) else ""
         g = groups[row[1]] if isinstance(row[1], int) and 0 <= row[1] < len(groups) else []
-        out.append((row[0], kind, name, number, rarity, not (len(row) > 7 and row[7] == 1), str(g[3]) if len(g) > 3 and g[3] else ""))
+        out.append((row[0], kind, name, number, rarity, not (len(row) > 7 and row[7] == 1), str(g[3]) if len(g) > 3 and g[3] else "",
+                    str(g[1]) if len(g) > 1 and g[1] else ""))
     return out
 
 
 def english_targets(products, index):
     """The tokens and field center cards to look for, each key once: TCGplayer has no photo of them first, then the rest,
-    newest sets first. [(has a photo, key, kind, name, number, rarity)]"""
+    newest sets first. [(has a photo, key, kind, name, number, rarity, set name)]"""
     seen, out = set(), []
-    for pid, kind, name, number, rarity, photo, day in sorted(products, key=lambda t: t[6], reverse=True):
+    for pid, kind, name, number, rarity, photo, day, group in sorted(products, key=lambda t: t[6], reverse=True):
         key = english_key(kind, name, number, rarity)
         if key in seen or key in index["scans"] or (key in index["miss"] and days_since(index["miss"][key]) < RETRY_MISSES_DAYS):
             continue
         seen.add(key)
-        out.append((photo, key, kind, name, number, rarity))
+        out.append((photo, key, kind, name, number, rarity, group))
     out.sort(key=lambda t: t[0])
     return out
 
@@ -584,6 +586,98 @@ def search_files(web, kind, name, seen=None):
     return out
 
 
+# (TCGplayer's sets that aren't Yugipedia's: the page with the same things)
+MISC_SETS = {"yu-gi-oh! day promos": "Yu-Gi-Oh! Day", "judge promotional cards": "Judge Program"}
+
+
+def center_sets(name, group):
+    """The sets and events a field center card may be in on Yugipedia: the one its name says ("Field Center Token: Darkuriboh
+    (Maze of Muertos)"), TCGplayer's set for it, and for a judge's one the Judge Program."""
+    out = []
+    m = re.search(r"\(([^()]+)\)\s*$", name)
+    if m:
+        out.append(m.group(1).strip())
+    if group:
+        out.append(MISC_SETS.get(group.lower(), group))
+    if re.search(r"\bjudge\b", name, re.I):
+        out.append("Judge Program")
+    return [x for x in dict.fromkeys(out) if x]
+
+
+def read_misc(web, title):
+    """A Miscellaneous Gallery page's pictures: [(file, its caption)] (a set's field center cards, boxes, mats...)."""
+    files, cont = [], {}
+    for _ in range(4):
+        j = web.api(action="query", prop="images", titles=title, imlimit="500", **cont)
+        for p in (j.get("query") or {}).get("pages") or []:
+            for im in p.get("images") or []:
+                files.append(re.sub(r"^File:", "", str(im.get("title") or "")))
+        c = j.get("continue") or {}
+        if not c.get("imcontinue"):
+            break
+        cont = {"imcontinue": c["imcontinue"]}
+    if not files:
+        return []
+    j = web.api(action="query", prop="revisions", rvprop="content", rvslots="main", titles=title)
+    pages = (j.get("query") or {}).get("pages") or []
+    rev = ((pages[0] if pages else {}).get("revisions") or [{}])[0] or {}
+    text = rev.get("content") or ((rev.get("slots") or {}).get("main") or {}).get("content") or ""
+    caps = {}
+    for line in text.splitlines():
+        m = re.match(r"\s*(?:File:|Image:)?([^|\n<>]+?\.(?:png|jpe?g|gif|webp))\s*\|(.*)$", line, re.I)
+        if m:
+            caps[m.group(1).strip().replace("_", " ")] = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]|''+|[{}]", r"\1", m.group(2))
+    return [(f, caps.get(f, caps.get(f.replace("_", " "), ""))) for f in files]
+
+
+def misc_center_file(items, card):
+    """A field center card's picture among a set's miscellaneous pictures: one whose file name or caption has the card's
+    name and says it's a field center card, English first; None if there's none."""
+    keys = name_keys(card)
+    hits = []
+    for f, cap in items:
+        stem, dot, ext = f.rpartition(".")
+        flat = loose(stem) + "|" + loose(cap)
+        if dot and ext.lower() in ("png", "jpg", "jpeg", "webp") and any(k in flat for k in keys) \
+                and "fieldcenter" in flat:
+            hits.append(f)
+    hits.sort(key=lambda t: (0 if re.search(r"-(EN|NA|EU)(-|\.)", t) else 1, len(t)))
+    return hits[0] if hits else None
+
+
+def center_from_galleries(web, name, group, cache, note=None):
+    """A field center card's picture in the Miscellaneous Gallery (or on the page) of the set or event it's from; `note`,
+    if given, gets what was found (for the log)."""
+    card = center_card(name)
+    sets = center_sets(name, group)
+    if not sets or len(name_keys(card)[0] if name_keys(card) else "") < 3:
+        return None
+    ask = [t for s in sets for t in ("Miscellaneous Gallery:" + s, s)]
+    unknown = [t for t in ask if t not in cache]
+    if unknown:
+        j = web.api(action="query", titles="|".join(unknown))
+        have = {str(p.get("title") or "") for p in (j.get("query") or {}).get("pages") or [] if not p.get("missing") and not p.get("invalid")}
+        for n in (j.get("query") or {}).get("normalized") or []:
+            if n.get("to") in have:
+                have.add(n.get("from"))
+        for t in unknown:
+            cache[t] = None if t not in have else False
+    seen = []
+    for t in ask:
+        if cache[t] is None:
+            continue
+        if cache[t] is False:
+            cache[t] = read_misc(web, t)
+        f = misc_center_file(cache[t], card)
+        if f:
+            return f
+        near = [x for x, cap in cache[t] if any(k in loose(x) + loose(cap) for k in name_keys(card))]
+        seen.append("%s: %d pictures%s" % (t, len(cache[t]), ", naming it " + ", ".join(near[:2]) if near else ""))
+    if note is not None:
+        note.append("; ".join(seen) if seen else "no gallery for " + ", ".join(sets))
+    return None
+
+
 def card_page_file(web, number, names, rarity):
     """The picture of a card on its own Yugipedia page (its card number leads there): (file, True when it's the English
     print of this card number), or (None, False)."""
@@ -610,8 +704,8 @@ def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
     """Finds and fetches the scans of English tokens and field center cards, up to `budget` of them: (new, missed).
     `why`, if given, gets a few words on each one not found (for the log)."""
     got = missed = 0
-    plan, similar = [], set()
-    for photo, key, kind, name, number, rarity in todo:
+    plan, similar, misc = [], set(), {}
+    for photo, key, kind, name, number, rarity, group in todo:
         if got + len(plan) >= budget or web.time_left() < 60:
             break
         f = None
@@ -645,6 +739,10 @@ def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
                         similar.add(key)
                 else:
                     note += "; nothing on its page"
+        # (a field center card: in the Miscellaneous Gallery of the set or event it's from)
+        center_note = []
+        if not f and kind == "center":
+            f = center_from_galleries(web, name, group, misc, center_note)
         # (no number, or nothing on its page: Yugipedia's files of it by name, a similar photo)
         seen = []
         if not f and (kind == "center" or not number):
@@ -657,7 +755,7 @@ def english_pass(web, idx, todo, budget, out_dir, galleries, why=None):
             missed += 1
             if why is not None:
                 why.append("%s (%s)" % (number or center_card(name) if kind == "center" else number or name,
-                                        note if number else "search: " + (", ".join(seen[:3]) or "nothing")))
+                                        note if number else "; ".join(center_note + ["search: " + (", ".join(seen[:3]) or "nothing")])))
             continue
         kept = next((v for v in idx["scans"].values() if v.get("src") == f), None)
         if kept:
@@ -682,7 +780,7 @@ def write_english_map(out_dir, products, idx):
     """card-scans/en.json: {TCGplayer product id: [scan file, 1 if a similar photo (found by name)]}."""
     have = {k: v for k, v in idx["scans"].items() if os.path.isfile(os.path.join(out_dir, v["f"]))}
     out = {}
-    for pid, kind, name, number, rarity, photo, day in products:
+    for pid, kind, name, number, rarity, photo, day, group in products:
         v = have.get(english_key(kind, name, number, rarity))
         if v:
             out[str(pid)] = [v["f"], 1 if v.get("similar") else 0]
@@ -716,10 +814,13 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
     # Japanese and Korean cards)
     en_products = english_products(tcg_file)
     if idx["en"] != EN_LOOK:
-        # (looked up a better way now: the ones not found before, and the English sets' galleries, looked up again)
-        for pid, kind, name, number, rarity, photo, day in en_products:
-            idx["miss"].pop(english_key(kind, name, number, rarity), None)
-        idx["sets"] = {k: v for k, v in idx["sets"].items() if not k.startswith("en:")}
+        # (looked up a better way now: the ones not found before, and the English sets' galleries, looked up again; from
+        # 3 to 4, only the field center cards)
+        for pid, kind, name, number, rarity, photo, day, group in en_products:
+            if idx["en"] < 3 or kind == "center":
+                idx["miss"].pop(english_key(kind, name, number, rarity), None)
+        if idx["en"] < 3:
+            idx["sets"] = {k: v for k, v in idx["sets"].items() if not k.startswith("en:")}
         idx["en"] = EN_LOOK
     en_todo = english_targets(en_products, idx)
     en_got = en_missed = 0
