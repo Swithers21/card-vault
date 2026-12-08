@@ -164,6 +164,12 @@ jobs:
         continue-on-error: true
         run: if [ -f ocg-cards.js ] && [ -f ocg-market.js ] && [ -f next-data/version.json ]; then python next/tools/build_ocg.py ocg-cards.js ocg-market.js next-data; fi
 
+      # The new Card Vault's scans of English tokens and field center cards (next/data/scans.json), from card-scans/en.json.
+      - name: The new Card Vault's scans of tokens and field centers
+        if: hashFiles('next/tools/build_scans.py') != ''
+        continue-on-error: true
+        run: if [ -f card-scans/en.json ] && [ -f next-data/version.json ]; then python next/tools/build_scans.py card-scans/en.json next-data; fi
+
       # The grading companies' price lists (PSA, Beckett, CGC, SGC, TAG), read from their own pages once a day.
       - name: Grading companies' fees
         id: fees

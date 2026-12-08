@@ -139,6 +139,19 @@ class Sync(unittest.TestCase):
         self.sync(pc)
         self.assertEqual(pc.evaluate("window.cvn.store.db.settings.fees"), {"pct": 10, "flat": 0.5})
 
+    def test_wrong_photos_go_across(self):
+        # (a TCGplayer photo marked as the wrong card's on the phone: not shown on the PC either; and undone the same way)
+        drive = FakeDrive()
+        duo, pc = self.device(drive), self.device(drive)
+        duo.evaluate("() => { window.cvn.store.setSetting('wrongPhotos', [17, 12]); }")
+        self.sync(duo)
+        self.sync(pc)
+        self.assertEqual(pc.evaluate("window.cvn.store.db.settings.wrongPhotos"), [17, 12])
+        pc.evaluate("() => { window.cvn.store.setSetting('wrongPhotos', [17]); }")
+        self.sync(pc)
+        self.sync(duo)
+        self.assertEqual(duo.evaluate("window.cvn.store.db.settings.wrongPhotos"), [17])
+
     def test_a_change_during_a_sync_goes_across_before_sync_now_is_done(self):
         # (a change made while a sync is uploading: Sync now, asked then, waits for the sync after it, which takes it)
         drive = FakeDrive()
