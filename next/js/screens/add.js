@@ -1,8 +1,8 @@
 // Adding cards: find a printing by its name or the code under its picture (CORI-EN001), then say which edition,
 // what condition, how many and where they're kept. The search stays put, so a run of cards goes in quickly.
-import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, labelOf, toast, uid, round2, plural} from "../ui.js";
+import {html, useState, useEffect, useRef, Icon, Sleeve, money, cleanName, tileSub, toast, uid, round2, plural} from "../ui.js";
 import {db, useDb, put, setSetting} from "../store.js";
-import {search, priceOf, editionsOf, CONDITIONS, useDataInfo} from "../data.js";
+import {search, priceOf, editionsOf, CONDITIONS, useDataInfo, priceFrom} from "../data.js";
 import {back} from "../nav.js";
 import {CameraSheet} from "./camera.js";
 
@@ -80,7 +80,7 @@ export function AddScreen({q}) {
       ${res.items.map(p => html`<button type="button" class="tile" key=${p.id} onClick=${() => setPick(p)}>
         <${Sleeve} p=${p}/>
         <div class="tile-meta"><div class="tile-name">${cleanName(p.name)}</div>
-          <div class="tile-sub">${(p.number || p.setCode) + " · " + labelOf(p)}</div><div class="tile-price">${money(priceOf(p)?.m)}</div></div></button>`)}
+          <div class="tile-sub">${tileSub(p)}</div><div class="tile-price">${money(priceOf(p)?.m)}</div></div></button>`)}
     </div>
     ${pick ? html`<${AddSheet} p=${pick} forShop=${forShop} onClose=${() => setPick(null)}/>` : null}
     ${cam ? html`<${CameraSheet} title=${forShop ? "Add to shop stock" : "Add a card"} onPick=${p => setPick(p)} onClose=${() => setCam(false)}/>` : null}`;
@@ -118,7 +118,7 @@ export function AddSheet({p, forShop, onClose}) {
       <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center;margin-bottom:18px">
         <${Sleeve} p=${p} eager/>
         <div><div class="num" style="font-size:1rem">${p.number || p.setCode}</div><div class="hint">${p.rarity || (p.kind === "sealed" ? "Sealed" : "")} · ${p.setName}</div>
-          <div style="font:800 1.8rem/1 var(--cond);margin-top:8px" class="num">${money(pr && pr.m)}</div><div class="hint">${pr ? "Market price, " + pr.ed : "No TCGplayer price yet"}</div></div>
+          <div style="font:800 1.8rem/1 var(--cond);margin-top:8px" class="num">${money(pr && pr.m)}</div><div class="hint">${priceFrom(p, pr)}</div></div>
       </div>
       ${eds.length > 1 ? html`<div class="field"><span>Edition</span><div class="seg">${eds.map(e => html`<button type="button" class="chip" aria-pressed=${ed === e} onClick=${() => setEd(e)}>${e}</button>`)}</div></div>` : null}
       ${p.kind !== "sealed" ? html`<div class="field"><span>Condition</span><div class="seg">${CONDITIONS.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${cond === k} onClick=${() => setCond(k)} title=${l}>${k}</button>`)}</div></div>` : null}

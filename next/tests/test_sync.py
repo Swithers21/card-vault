@@ -80,6 +80,10 @@ class Sync(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(errors, []))
         page.goto(self.url)
         page.wait_for_function("window.cvn && window.cvn.store.db.loaded && window.cvn.data.info.ready", timeout=15000)
+        # (its sync on opening done before the next device opens: two devices' opening syncs at the same moment can
+        # each write over the other's, which isn't what these tests are about)
+        if signed_in:
+            self.sync(page)
         return page
 
     def sync(self, page):

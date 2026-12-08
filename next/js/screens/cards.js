@@ -1,11 +1,13 @@
 // Cards: your collection. What it's worth now and this week, your best card in its slab, then every card: in order of
-// value, set, name, when you added it, how many you have, where it's kept, or rarity (the rarest first). By set, by how
-// many and by rarity, under headings that fold away. Tap the order you're in again to turn it round.
-import {html, useState, useMemo, useEffect, Icon, Sleeve, Spark, CardGrid, money, moneyBig, signed, plural, cleanName, shortRarity, today} from "../ui.js";
+// value, set, name, when you added it, how many you have, where it's kept, rarity (the rarest first) or language. By
+// set, by how many, by rarity and by language, under headings that fold away. Tap the order you're in again to turn it
+// round. Filters narrow down what's shown, whatever the order (filters.js).
+import {html, useState, useMemo, useEffect, Icon, Sleeve, Spark, CardGrid, money, moneyBig, signed, plural, cleanName, shortRarity, tileSub, today} from "../ui.js";
 import {useDb, noteWorth, setSetting} from "../store.js";
 import {WrappedBanner} from "./wrapped.js";
 import {useProducts, priceOf, copyValue, condFactor, useDataInfo, bySet, setOf, setDateOf, inSet, rarityRank} from "../data.js";
 import {go} from "../nav.js";
+import {FilterSheet, applyFilters, activeChips, filterCount, langOf, LANGUAGES} from "./filters.js";
 import {useSync, signIn} from "../sync.js";
 
 // [key, chip, the order in words, turned round]
@@ -16,7 +18,8 @@ export const SORTS = [
   ["new", "Newest added", "Newest added first", "Oldest added first"],
   ["qty", "Quantity", "Most copies first", "Fewest copies first"],
   ["place", "Location", "Places A to Z", "Places Z to A"],
-  ["rarity", "Rarity", "Rarest first", "Most common first"]
+  ["rarity", "Rarity", "Rarest first", "Most common first"],
+  ["lang", "Language", "English, then Japanese, then Korean", "Korean, then Japanese, then English"]
 ];
 const byName = (a, b) => cleanName(a.p?.name).localeCompare(cleanName(b.p?.name));
 const byValue = (a, b) => (b.value ?? -1) - (a.value ?? -1);
@@ -38,6 +41,12 @@ export function arrange(list, sort, rev) {
     for (const o of ready) { const k = o.p.rarity || ""; if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
     groups = [...m].map(([k, items]) => ({name: k || "No rarity", none: !k, items: items.sort((a, b) => byValue(a, b) || byName(a, b))}))
       .sort((a, b) => rarityRank(a.none ? "" : a.name) - rarityRank(b.none ? "" : b.name));
+  } else if (sort === "lang") {
+    // (English, Japanese, Korean; in each, the dearest first)
+    const m = new Map(LANGUAGES.map(l => [l, []]));
+    for (const o of ready) m.get(langOf(o.p)).push(o);
+    groups = [...m].filter(([, items]) => items.length).map(([k, items]) => ({name: k, items: items.sort((a, b) => byValue(a, b) || byName(a, b))}));
+    if (rev) groups.reverse();
   } else if (sort === "qty") {
     // (in order, then a heading each time the count changes)
     const m = new Map();
@@ -59,7 +68,7 @@ export function arrange(list, sort, rev) {
     }[sort] || flip(byValue);
     return {groups: [{key: sort + "|", name: "", items: ready.sort(by).concat(waiting)}]};
   }
-  if (rev && sort !== "qty") groups = sort === "set" ? groups.reverse() : groups.filter(g => !g.none).reverse().concat(groups.filter(g => g.none));
+  if (rev && sort !== "qty" && sort !== "lang") groups = sort === "set" ? groups.reverse() : groups.filter(g => !g.none).reverse().concat(groups.filter(g => g.none));
   groups = groups.map(g => Object.assign(g, {key: sort + "|" + g.name}));
   if (waiting.length) groups = groups.concat({key: sort + "|", name: "", items: waiting});
   return {groups};
@@ -97,6 +106,8 @@ export function CardsScreen() {
   // (another order: from its usual end; the same one again: turned round)
   const pick = k => { if (k === sort) setSetting("cardsRev", !rev); else { setSetting("cardsSort", k); setSetting("cardsRev", false); } };
   const [find, setFind] = useState(null);
+  const [filtering, setFiltering] = useState(false);
+  const filter = db.settings.cardsFilter || {}, nFilters = filterCount(filter), setFilter = v => setSetting("cardsFilter", filterCount(v) ? v : null);
   const worth = useMemo(() => {
     let now = 0, week = 0, weekKnown = 0, copies = 0, best = null;
     for (const o of owned) {
@@ -112,14 +123,15 @@ export function CardsScreen() {
   const allIn = owned.length && owned.every(o => o.p);
   useEffect(() => { if (allIn) noteWorth(today(), Math.round(worth.now * 100) / 100); }, [allIn, worth.now]);
   const history = Object.keys(db.worth).sort().slice(-60).map(d => db.worth[d]);
+  const filtered = useMemo(() => applyFilters(owned, filter), [owned, filter]);
   const shown = useMemo(() => {
-    let list = owned;
+    let list = filtered;
     if (find) {
       const q = find.toLowerCase();
       list = list.filter(o => o.p && (o.p.name.toLowerCase().includes(q) || o.p.number.toLowerCase().includes(q) || (o.item.print || "").toLowerCase().includes(q) || (o.item.place || "").toLowerCase().includes(q)));
     }
     return arrange(list, sort, rev);
-  }, [owned, sort, rev, find]);
+  }, [filtered, sort, rev, find]);
   const words = SORTS.find(s => s[0] === sort);
   const [folded, setFolded] = useFolded();
   const named = shown.groups.filter(g => g.name), allFolded = named.length > 0 && named.every(g => folded[g.key]);
@@ -151,13 +163,20 @@ export function CardsScreen() {
       ${SORTS.map(([k, l]) => html`<button type="button" class="chip sort-chip" aria-pressed=${sort === k} onClick=${() => pick(k)}
         title=${sort === k ? "Tap again to turn the order round" : null}>${l}${sort === k ? html`<${Icon} name=${rev ? "up" : "down"}/>` : null}</button>`)}
     </div>
+    <div class="filter-line">
+      <button type="button" class="chip filter-btn" aria-pressed=${nFilters > 0} aria-haspopup="dialog" onClick=${() => setFiltering(true)}><${Icon} name="filter"/>Filter${nFilters ? html`<span class="chip-n">${nFilters}</span>` : null}</button>
+      ${activeChips(filter).map(([label, without]) => html`<button type="button" class="chip chip-off" key=${label} onClick=${() => setFilter(without)} aria-label=${"Stop filtering by " + label}>${label}<${Icon} name="close"/></button>`)}
+      ${nFilters > 1 ? html`<button class="link" type="button" onClick=${() => setFilter(null)}>Clear filters</button>` : null}
+    </div>
+    ${nFilters ? html`<p class="hint filter-sum" aria-live="polite">Showing ${plural(filtered.reduce((t, o) => t + o.item.qty, 0), "card")} of ${plural(worth.copies, "card")}, worth ${moneyBig(filtered.reduce((t, o) => t + o.total, 0))}</p>` : null}
     <div class="order-line"><p class="hint" aria-live="polite">${rev ? words[3] : words[2]}</p>
       ${named.length > 1 ? html`<button class="link" type="button" onClick=${() => setFolded(named.map(g => g.key), !allFolded)}>${allFolded ? "Open all" : "Fold all"}</button>` : null}</div>
     ${shown.groups.length ? shown.groups.map(g => { const shut = g.name && folded[g.key]; return html`<section class="card-group" key=${g.key}>
           ${g.name ? html`<button type="button" class="group-h group-toggle" aria-expanded=${!shut} onClick=${() => setFolded(g.key, !shut)}>
             <h2>${g.name}</h2><span class="hint">${plural(g.items.reduce((t, o) => t + o.item.qty, 0), "card")} · ${moneyBig(g.items.reduce((t, o) => t + o.total, 0))}</span><${Icon} name="chevron"/></button>` : null}
           ${shut ? null : html`<${CardGrid} items=${g.items} keyOf=${o => o.item.id} renderItem=${o => html`<${Tile} o=${o}/>`}/>`}</section>`; })
-      : html`<p class="hint">No cards match “${find}”.</p>`}`;
+      : html`<p class="hint">${find ? "No cards match “" + find + "”" + (nFilters ? " with these filters." : ".") : "No cards match these filters."}</p>`}
+    ${filtering ? html`<${FilterSheet} list=${owned} value=${filter} onChange=${setFilter} onClose=${() => setFiltering(false)}/>` : null}`;
 }
 
 export function Tile({o}) {
@@ -165,7 +184,7 @@ export function Tile({o}) {
   return html`<a class="tile" href=${p ? "#/card/" + p.id + "?copy=" + item.id : null}>
     <${Sleeve} p=${p} qty=${item.qty}/>
     <div class="tile-meta"><div class="tile-name">${p ? cleanName(p.name) : "…"}</div>
-      <div class="tile-sub">${p ? (item.print || p.number) + " · " + shortRarity(p.rarity) : ""}</div><div class="tile-price">${value != null ? money(value) : ""}</div></div></a>`;
+      <div class="tile-sub">${p ? tileSub(p, item.print) : ""}</div><div class="tile-price">${value != null ? money(value) : ""}</div></div></a>`;
 }
 
 function EmptyCollection() {

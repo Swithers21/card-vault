@@ -17,6 +17,7 @@ NEXT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(NEXT, "tools"))
 import build_data  # noqa: E402
 import build_decks  # noqa: E402
+import build_ocg  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -62,8 +63,9 @@ def tcg_data(products=PRODUCTS, groups=GROUPS):
             "groups": groups, "rarities": RARITIES, "subtypes": SUBTYPES, "products": products}
 
 
-def site(products=PRODUCTS, groups=GROUPS, extra=None, decks=None):
-    """A copy of next/ with the made-up data (and deck lists, decks.json's layout, if given), served on a free port.
+def site(products=PRODUCTS, groups=GROUPS, extra=None, decks=None, ocg=None):
+    """A copy of next/ with the made-up data (and deck lists, decks.json's layout, if given; and Japanese and Korean
+    cards, ocg_market.py's ocg-cards.js and ocg-market.js layouts: (cards, market), if given), served on a free port.
     Returns (url, stop)."""
     root = tempfile.mkdtemp(prefix="cvn-")
     shutil.copytree(NEXT, os.path.join(root, "next"), ignore=shutil.ignore_patterns("data", "tests", "tools"))
@@ -75,6 +77,8 @@ def site(products=PRODUCTS, groups=GROUPS, extra=None, decks=None):
     build_data.write(os.path.join(root, "next", "data"), catalog, prices)
     if decks is not None:
         build_decks.write(os.path.join(root, "next", "data"), decks)
+    if ocg is not None:
+        build_ocg.write(os.path.join(root, "next", "data"), build_ocg.build(*ocg))
     handler = functools.partial(QuietHandler, directory=root)
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()

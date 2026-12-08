@@ -108,6 +108,10 @@ export function priceOf(p, ed) {
   for (const e of ED_ORDER.concat(Object.keys(p.prices))) if (p.prices[e] && p.prices[e].m != null) return Object.assign({ed: e}, p.prices[e]);
   return null;
 }
+// where a printing's price is from, for a line under it: TCGplayer's market price (of an edition), or the Japanese
+// shop's or Korean marketplace's, made dollars
+export const priceFrom = (p, pr) => !pr ? (p && p.lang && p.lang !== "English" ? "No price yet" : "No TCGplayer price yet")
+  : p.lang === "Japanese" ? "BIGWEB's price (Japan), in dollars" : p.lang === "Korean" ? "Bunjang's price (Korea), in dollars" : "TCGplayer market price, " + pr.ed;
 export const editionsOf = p => p && p.prices ? Object.keys(p.prices).sort((a, b) => (ED_ORDER.indexOf(a) + 1 || 9) - (ED_ORDER.indexOf(b) + 1 || 9)) : [];
 // played copies are worth less than near mint ones (TCGplayer's market price is for near mint)
 export const CONDITIONS = [["NM", "Near Mint", 1], ["LP", "Lightly Played", .85], ["MP", "Moderately Played", .7], ["HP", "Heavily Played", .5], ["DMG", "Damaged", .3]];
@@ -133,6 +137,8 @@ export const RARITY_ORDER = ["10000 Secret Rare", "Starlight Rare", "Ghost Rare"
   "Emblazoned Ultra Rare", "Duel Terminal Technology Ultra Rare", "Duel Terminal Ultra Parallel Rare", "Ultra Rare", "Gold Rare",
   "Duel Terminal Super Parallel Rare", "Super Rare", "Parallel Rare", "Duel Terminal Rare Parallel Rare", "Duel Terminal Normal Parallel Rare",
   "Mosaic Rare", "Shatterfoil Rare", "Starfoil Rare", "Rare", "Promo", "Duel Terminal Technology Common", "Common"];
+// (Japanese and Korean rarities: a Holographic Rare is the Ghost Rare's; the rest go with the ones they're like)
+RARITY_ORDER.splice(RARITY_ORDER.indexOf("Ghost Rare") + 1, 0, "Holographic Rare");
 export function rarityRank(r) {
   const i = RARITY_ORDER.indexOf(r || "");
   if (i >= 0) return i;

@@ -1,5 +1,7 @@
 // Card Vault's card data, in the background: every Yu-Gi-Oh! printing TCGplayer sells and today's prices (made each
-// night by next/tools/build_data.py). Reading and searching ~50,000 printings happens here, so the screen never waits.
+// night by next/tools/build_data.py), and every Japanese and Korean printing with its price in dollars (ocg.json and
+// ocg-prices.json, build_ocg.py: the old Card Vault's nightly lists). Reading and searching ~110,000 printings happens here, so the
+// screen never waits.
 // Asked by data.js: {id, type, args} -> {id, result} or {id, error}.
 
 let C = null;            // the catalog (columns), once loaded
@@ -18,6 +20,10 @@ let twinOf = new Map();  // a European print's row (build_data.py: MRD-E065) -> 
 // photos for printings TCGplayer has none of (photosFor): a card's name -> its printings with a photo; a sealed
 // product's name without its print run ("[1st Edition]") -> those with a photo
 let photoKeyOf = null, sealedKeyOf = null, cardPhotos = new Map(), sealedPhotos = new Map();
+// Japanese and Korean printings (ocg.json), after TCGplayer's: each row's language (0 English, 1 Japanese, 2 Korean),
+// its Japanese name and its photo ("b:<BIGWEB's>", "s:<scan file>", "u:<address>"); and the Japanese names to search
+let LANG = new Uint8Array(0), JA = [], PIC = [], jaNames = [];
+const LANGS = ["English", "Japanese", "Korean"];
 
 const KIND = ["card", "sealed", "token"];
 const TAGS = [undefined, "token", "center"];
@@ -52,10 +58,14 @@ async function load({known}) {
   let v = null;
   try { v = await getJSON("version.json"); } catch (e) { v = known || null; }   // (offline: the last copy kept)
   if (!v) throw new Error("No card data yet");
-  const [cat, pr] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices)]);
-  C = cat; SETS = null; MARKET = null; VERSION = v; DECKS = null; decksP = null; EDS = pr.editions; HISTORY = pr.history || {}; GENERATED = pr.generated;
+  const [cat, pr, ocg, ocgPr] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices),
+    // (the Japanese and Korean cards and their prices: without them if they don't come)
+    v.ocg ? getJSON("ocg.json", v.ocg).catch(() => null) : null, v.ocg && v.ocgPrices ? getJSON("ocg-prices.json", v.ocgPrices).catch(() => null) : null]);
+  C = cat; SETS = null; MARKET = null; VERSION = v; DECKS = null; decksP = null; EDS = pr.editions.slice(); HISTORY = pr.history || {}; GENERATED = pr.generated;
   P = new Map();
   pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
+  LANG = new Uint8Array(C.cards.id.length); JA = []; PIC = [];
+  if (ocg && ocg.cards) addOcg(ocg, ocgPr);
   const c = C.cards, n = c.id.length;
   // (names grouped by the card: the same name once its rarity is taken off)
   const groups = groupAt = new Map();
@@ -93,8 +103,44 @@ async function load({known}) {
   for (const rows of bySet) rows.sort(binderOrder);
   for (const rows of linked) rows.sort(binderOrder);
   names = cleanNames.map(s => s.replace(/[^a-z0-9 ]+/g, " "));
-  setCodes = new Map(C.sets.map((s, i) => [String(s[2] || "").toLowerCase(), i]));
+  // (a set's code: its sets, English, Japanese and Korean, which can share one: "PHNI")
+  setCodes = new Map();
+  C.sets.forEach((s, i) => { const k = String(s[2] || "").toLowerCase(), l = setCodes.get(k); if (l) l.push(i); else setCodes.set(k, [i]); });
+  jaNames = JA.map(t => t ? jaKey(t) : "");
   return {version: v, generated: GENERATED, history: HISTORY, sets: C.sets.length, printings: n};
+}
+const langOfSet = i => C.sets[i][6] === "ja" ? 1 : C.sets[i][6] === "ko" ? 2 : 0;
+// the Japanese and Korean printings put after TCGplayer's: their sets, names, rarities, and prices under the "Japanese"
+// and "Korean" editions; no TCGplayer photo (+4), a photo of their own instead
+function addOcg(o, pr) {
+  const c = C.cards, setBase = C.sets.length, nameBase = C.names.length, from = c.id.length;
+  for (const st of o.sets) C.sets.push([st[0], st[1], st[2], st[3], st[4], st[5] || 0, st[6], st[7]]);
+  for (const nm of o.names) C.names.push(nm);
+  const rarAt = new Map(C.rarities.map((r, i) => [r, i]));
+  const rar = o.rarities.map(r => { if (!rarAt.has(r)) { rarAt.set(r, C.rarities.length); C.rarities.push(r); } return rarAt.get(r); });
+  const edAt = pr ? pr.editions.map(e => { const i = EDS.indexOf(e); if (i >= 0) return i; EDS.push(e); return EDS.length - 1; }) : [];
+  const k = o.cards, n = k.id.length;
+  for (let i = 0; i < n; i++) {
+    c.id.push(k.id[i]); c.set.push(setBase + k.set[i]); c.name.push(nameBase + k.name[i]); c.num.push(k.num[i]); c.rar.push(rar[k.rar[i]]); c.kind.push(4);
+  }
+  const lang = new Uint8Array(from + n);
+  lang.set(LANG);
+  for (let i = 0; i < n; i++) lang[from + i] = o.sets[k.set[i]][6] === "ko" ? 2 : 1;
+  LANG = lang;
+  JA = new Array(from).fill(null).concat(k.ja.map(j => j >= 0 ? o.ja[j] : null));
+  PIC = new Array(from).fill("").concat(k.pic);
+  if (pr) pr.prices.id.forEach((id, i) => { const p = pr.prices.p[i].slice(); for (let j = 0; j + 6 <= p.length; j += 6) p[j] = edAt[p[j]]; P.set(id, p); });
+}
+// a Japanese name, for searching: its full-width letters and kana made plain, no spaces or dots between words
+const jaKey = t => String(t || "").normalize("NFKC").toLowerCase().replace(/[\s・･·]+/g, "");
+// a Japanese or Korean printing's own photo: BIGWEB's (its photos live at one address pattern), Yugipedia's scan of it
+// (kept with the website, in card-scans/), or the address it came with
+function picUrl(ref) {
+  if (!ref) return undefined;
+  if (ref.startsWith("b:")) { const n = ref.slice(2), z = n.padStart(8, "0"); return "https://image.bigweb.co.jp/new/imgc/" + z.slice(0, 3) + "/" + z.slice(3, 6) + "/" + n + ".jpg"; }
+  if (ref.startsWith("s:")) return new URL("../../card-scans/" + ref.slice(2), self.location.href).href;
+  if (ref.startsWith("u:")) return ref.slice(2);
+  return undefined;
 }
 function cmpNum(a, b) {
   const x = /(\d+)\D*$/.exec(a || ""), y = /(\d+)\D*$/.exec(b || "");
@@ -158,7 +204,9 @@ function product(r) {
   const out = {id, set: c.set[r], setId: s[0], setName: s[1], setCode: s[2], setDate: s[3], name: C.names[c.name[r]], number: c.num[r],
     rarity: C.rarities[c.rar[r]], kind: KIND[k & 3], tag: TAGS[tagOf[r]], goesWith: homeOf.has(r) ? C.sets[homeOf.get(r)][1] : undefined,
     goesWithDate: homeOf.has(r) ? C.sets[homeOf.get(r)][3] : undefined,
-    noPhoto: !!(k & 4), prices};
+    noPhoto: !!(k & 4), prices, lang: LANGS[LANG[r] || 0]};
+  // (a Japanese or Korean printing: its Japanese name, and its own photo)
+  if (LANG[r]) { if (JA[r]) out.ja = JA[r]; if (PIC[r]) out.pic = picUrl(PIC[r]); }
   // (no TCGplayer photo: others to show, then the copy of the card's picture kept with the site; a European print: its
   // North American card's first)
   if (k & 4) {
@@ -172,12 +220,23 @@ function product(r) {
 }
 let SETS = null;
 function sets() {
-  return SETS || (SETS = C.sets.map((s, i) => ({i, id: s[0], name: s[1], code: s[2], date: s[3], cards: s[4], sealed: s[5]})));
+  return SETS || (SETS = C.sets.map((s, i) => ({i, id: s[0], name: s[1], code: s[2], date: s[3], cards: s[4], sealed: s[5], lang: s[6] === "ja" ? "Japanese" : s[6] === "ko" ? "Korean" : "English"})));
 }
+// the words that ask for a language: "dark magician japanese", "blue-eyes kr"
+const LANG_WORDS = {english: 0, en: 0, japanese: 1, jp: 1, ja: 1, ocg: 1, korean: 2, kr: 2, ko: 2};
 function search({q, limit = 80, cards = false}) {
   q = String(q || "").trim().toLowerCase();
   if (!q) return {sets: [], items: []};
-  const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1)) { seen.add(r); out.push(r); } };
+  // (a language asked for, as a word on its own, with something else to look for: only that language's printings)
+  let only = null;
+  const ws = q.split(/\s+/);
+  if (ws.length > 1) { const k = ws.findIndex(w => w in LANG_WORDS); if (k >= 0) { only = LANG_WORDS[ws[k]]; ws.splice(k, 1); q = ws.join(" "); } }
+  const out = [], seen = new Set(), add = r => { if (!seen.has(r) && (!cards || (C.cards.kind[r] & 3) !== 1) && (only == null || LANG[r] === only)) { seen.add(r); out.push(r); } };
+  // a Japanese name: "ブラック・マジシャン", "青眼"
+  if (/[^\x00-\x7f]/.test(q)) {
+    const t = jaKey(q);
+    if (t) for (let r = 0; r < jaNames.length && out.length < limit * 3; r++) if (jaNames[r] && jaNames[r].includes(t)) add(r);
+  }
   // a card number: "CORI-EN001", "cori001", "cori 1", "ra03-en001", "BETB-ENSP1", "betb sp1" (every way of splitting
   // the set's code from the card's number is tried: set codes can end in digits, like RA03)
   const flat = q.replace(/\s+/g, " "), byNumber = [];
@@ -195,7 +254,7 @@ function search({q, limit = 80, cards = false}) {
   byNumber.sort((a, b) => (bare(C.cards.num[b]) === typed) - (bare(C.cards.num[a]) === typed)).forEach(add);
   // a set code: its sets
   const matchSets = [];
-  for (const [code, i] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) matchSets.push(i);
+  for (const [code, is] of setCodes) if (code && (code === q || (q.length >= 3 && code.startsWith(q)))) for (const i of is) if (only == null || langOfSet(i) === only) matchSets.push(i);
   // names: every word somewhere in the name; starting with what's typed first
   // ("card" left out: a field center card is a "Field Center Token" on TCGplayer)
   let words = q.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
@@ -269,6 +328,7 @@ function market() {
     return (m || 0) > (cur.m || 0) ? {id, m, first} : cur;
   };
   for (let r = 0; r < c.id.length; r++) {
+    if (LANG[r]) continue;   // (TCGplayer's sets: the Japanese and Korean ones aren't in the market yet)
     const s = out[c.set[r]], kind = c.kind[r] & 3, id = c.id[r];
     if (kind === 1) {
       s.sealed++;
