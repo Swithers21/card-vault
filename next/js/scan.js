@@ -1,4 +1,5 @@
-// Finding cards on a picture: a scan with several cards laid on the glass, or one card with some scanner lid round it.
+// Finding cards on a picture: a scan with several cards laid on the glass (even edge to edge), or one card with some
+// scanner lid round it.
 // The background is the colour round the picture's edge; a card is a patch unlike it (a pale card by its dark rim),
 // its light text box and all (only what reaches the picture's edge counts as background), shaped like a card, filling
 // the smallest rectangle round
@@ -12,12 +13,12 @@ const UNLIKE = 34;             // (how far from the background's colour, in any 
 
 // the cards on a picture (a canvas or image): [{cx, cy, w, h, angle}] in its pixels, in reading order (top row first,
 // left to right); w and h as the card stands (w < h), angle how far it's turned clockwise from upright (radians)
-export function findCards(src) {
+// (bg: the background's colour, when it's known better than from round this picture's edge)
+export function findCards(src, bg) {
   const sw = src.width, sh = src.height, b = Math.max(1, Math.ceil(Math.max(sw, sh) / LOOK));
-  let g = src.getContext ? src.getContext("2d", {willReadFrequently: true}) : null;
-  if (!g) { const c = document.createElement("canvas"); c.width = sw; c.height = sh; g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(src, 0, 0); }
-  const full = g.getImageData(0, 0, sw, sh).data, bg = background(full, sw, sh);
-  if (b === 1) return cardsIn(full, sw, sh, bg);
+  const full = pixelsOf(src);
+  bg = bg || background(full, sw, sh);
+  if (b === 1) return apartAll(cardsIn(full, sw, sh, bg), full, sw, sh, bg);
   // (each block of b x b pixels: its one least like the background)
   const W = Math.ceil(sw / b), H = Math.ceil(sh / b), px = new Uint8ClampedArray(W * H * 4), far = new Int16Array(W * H).fill(-1);
   for (let y = 0; y < sh; y++) {
@@ -27,9 +28,100 @@ export function findCards(src) {
       if (d > far[t]) { far[t] = d; px[t * 4] = full[o]; px[t * 4 + 1] = full[o + 1]; px[t * 4 + 2] = full[o + 2]; px[t * 4 + 3] = 255; }
     }
   }
-  return cardsIn(px, W, H, bg).map(r => ({cx: r.cx * b, cy: r.cy * b, w: r.w * b, h: r.h * b, angle: r.angle}));
+  return apartAll(cardsIn(px, W, H, bg).map(r => ({cx: r.cx * b, cy: r.cy * b, w: r.w * b, h: r.h * b, angle: r.angle})), full, sw, sh, bg);
 }
 
+// cards laid edge to edge, only a thin line of background between them (thinner than a copy to look on shows), found
+// as one: cut apart along those lines, at full size. A patch lying square that the lines cut into two or more
+// card-shaped pieces (specks aside) is those cards; any other is left as found
+function apartAll(found, px, W, H, bg) {
+  let like = null;
+  const out = [];
+  for (const k of found) {
+    const sin = Math.abs(Math.sin(k.angle)), cos = Math.abs(Math.cos(k.angle));
+    if (sin > .05 && cos > .05) { out.push(k); continue; }
+    if (!like) like = likeOf(px, W, H, bg);
+    const bw = sin > .5 ? k.h : k.w, bh = sin > .5 ? k.w : k.h, m = .02 * Math.max(bw, bh);
+    const pieces = cutAt(like, W, [Math.max(0, Math.round(k.cx - bw / 2 - m)), Math.max(0, Math.round(k.cy - bh / 2 - m)), Math.min(W, Math.round(k.cx + bw / 2 + m)), Math.min(H, Math.round(k.cy + bh / 2 + m))], 0);
+    const big = Math.max(...pieces.map(([x0, y0, x1, y1]) => (x1 - x0) * (y1 - y0)));
+    const cards = pieces.filter(([x0, y0, x1, y1]) => (x1 - x0) * (y1 - y0) > big * .15);
+    if (cards.length < 2 || !cards.every(shaped)) { out.push(k); continue; }
+    for (const r of cards) out.push(straighten(like, W, r));
+  }
+  return found.length === out.length ? found : inReadingOrder(out);
+}
+// a rectangle [x0, y0, x1, y1] cut along every line across it, top to bottom or side to side, that's background
+// nearly all the way (a speck or two of dust let through), and each piece cut again: the pieces, each trimmed of the
+// background round it
+function cutAt(like, W, [x0, y0, x1, y1], depth) {
+  for (const across of [false, true]) {
+    // (how much of each column, or row, is background)
+    const n = across ? y1 - y0 : x1 - x0, len = across ? x1 - x0 : y1 - y0, clear = new Uint8Array(n);
+    for (let t = 0; t < n; t++) {
+      let c = 0;
+      if (across) { const o = (y0 + t) * W; for (let x = x0; x < x1; x++) c += like[o + x]; }
+      else for (let y = y0; y < y1; y++) c += like[y * W + x0 + t];
+      clear[t] = c >= len * .97 ? 1 : 0;
+    }
+    // (trimmed: the clear lines round the edge)
+    let a = 0, z = n;
+    while (a < n && clear[a]) a++;
+    while (z > a && clear[z - 1]) z--;
+    if (z - a < 8) return [];
+    const cuts = [];
+    for (let t = a; t < z;) { if (!clear[t]) { t++; continue; } let e = t; while (e < z && clear[e]) e++; if (e - t >= 2) cuts.push([t, e]); t = e; }
+    const at = across ? [x0, y0 + a, x1, y0 + z] : [x0 + a, y0, x0 + z, y1];
+    if (!cuts.length || depth > 6) { if (a > 0 || z < n) return cutAt(like, W, at, depth + 1); continue; }
+    const out = [];
+    let from = a;
+    for (const [t, e] of cuts.concat([[z, z]])) {
+      out.push(...cutAt(like, W, across ? [x0, y0 + from, x1, y0 + t] : [x0 + from, y0, x0 + t, y1], depth + 1));
+      from = e;
+    }
+    return out;
+  }
+  return [[x0, y0, x1, y1]];
+}
+
+// a picture's pixels (RGBA)
+function pixelsOf(src) {
+  let g = src.getContext ? src.getContext("2d", {willReadFrequently: true}) : null;
+  if (!g) { const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(src, 0, 0); }
+  return g.getImageData(0, 0, src.width, src.height).data;
+}
+// a picture's background colour: the middle colour round its edge
+export const backgroundOf = src => background(pixelsOf(src), src.width, src.height);
+// the cards on a picture laid square, cut apart along the lines of background between them (bg: the background's
+// colour), each straightened: [{cx, cy, w, h, angle}]. Pieces not card-shaped (a card cut off by the picture's edge) left
+export function cutApart(src, bg) {
+  const W = src.width, H = src.height, like = likeOf(pixelsOf(src), W, H, bg);
+  return cutAt(like, W, [0, 0, W, H], 0).filter(shaped).map(r => straighten(like, W, r));
+}
+function likeOf(px, W, H, bg) {
+  const like = new Uint8Array(W * H);
+  for (let i = 0, o = 0; i < like.length; i++, o += 4)
+    if (Math.abs(px[o] - bg[0]) <= UNLIKE && Math.abs(px[o + 1] - bg[1]) <= UNLIKE && Math.abs(px[o + 2] - bg[2]) <= UNLIKE) like[i] = 1;
+  return like;
+}
+const shaped = ([x0, y0, x1, y1]) => { const r = Math.min(x1 - x0, y1 - y0) / Math.max(x1 - x0, y1 - y0); return r > .6 && r < .78; };
+// a piece cut out, straightened: the smallest rectangle round its edge, from the rows and columns mostly card; or, if
+// that's not card-shaped, the piece as cut
+function straighten(like, W, [x0, y0, x1, y1]) {
+  const rim = [];
+  for (let y = y0; y < y1; y++) {
+    let a = -1, z = -1, n = 0;
+    for (let x = x0; x < x1; x++) if (!like[y * W + x]) { if (a < 0) a = x; z = x; n++; }
+    if (n > (x1 - x0) * .5) rim.push(a, y + .5, z + 1, y + .5);
+  }
+  for (let x = x0; x < x1; x++) {
+    let a = -1, z = -1, n = 0;
+    for (let y = y0; y < y1; y++) if (!like[y * W + x]) { if (a < 0) a = y; z = y; n++; }
+    if (n > (y1 - y0) * .5) rim.push(x + .5, a, x + .5, z + 1);
+  }
+  const r = rim.length > 16 ? smallestRect(rim) : null, w = x1 - x0, h = y1 - y0;
+  if (r && r.w / r.h > .6 && r.w / r.h < .78) return r;
+  return w <= h ? {cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w, h, angle: 0} : {cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: h, h: w, angle: -Math.PI / 2};
+}
 // the background: the middle colour round the picture's edge
 function background(px, W, H) {
   const edge = [];
@@ -95,7 +187,10 @@ export function cardsIn(px, W, H, bg) {
     if (shape < 0.6 || shape > 0.78 || area < 0.82 * r.w * r.h) continue;
     found.push(r);
   }
-  // reading order: rows (a card starting more than half a card below a row's first starts a new row), left to right
+  return inReadingOrder(found);
+}
+// reading order: rows (a card starting more than half a card below a row's first starts a new row), left to right
+function inReadingOrder(found) {
   found.sort((a, b) => a.cy - b.cy);
   const rows = [];
   for (const r of found) {

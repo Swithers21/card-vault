@@ -1,5 +1,5 @@
 """Photos from scans: a pile of scans, several cards on a scanner's glass or one card each; every card found, cut out
-straight (one lying crooked or on its side too), matched to a card by its number or name (yours first; a file named
+straight (one lying crooked or on its side too, nine laid edge to edge), matched to a card by its number or name (yours first; a file named
 for its number matched already; the set's code kept for the next), saved as your photo of it. A card it didn't find
 is cut out by hand; one picture on a card's page is lined up on the card in it.
 Run: python -m unittest discover -s next/tests
@@ -185,9 +185,9 @@ class Scans(unittest.TestCase):
         box = page.locator(".scan-overview").bounding_box()
         page.mouse.click(box["x"] + box["width"] * (150 + 340) / 2550, box["y"] + box["height"] * (1500 + 495) / 3300)
         page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 3 of 4')")
-        # one more, cut out by hand: the whole scan, after this one
+        # one more, cut out by hand: the whole scan, now (this one, not picked yet, after it)
         page.get_by_role("button", name="Cut out another card from this scan").click()
-        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 4 of 5')")
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 3 of 5')")
         self.assertIn("Move and zoom", page.inner_text(".scans"))
         # upside down: the text box at the top
         page.locator(".scan-overview").scroll_into_view_if_needed()
@@ -200,6 +200,112 @@ class Scans(unittest.TestCase):
         page.wait_for_function("window.cvn.photos.ownPhoto(150)")
         self.assertTrue(near(page.evaluate(PIXEL, [150, 295, 130]), BEIGE))
         self.assertTrue(near(page.evaluate(PIXEL, [150, 295, 485]), BLUE))
+
+    def test_saved_before_cutting_out_another(self):
+        page = self.open()
+        self.choose(page, [("scan 1.png", scan_of_four())])
+        self.assertIn("card 1 of 4", self.status(page))
+        # (picked: cutting out another saves this one first)
+        self.which(page, "CORI-EN027", "Secret")
+        page.get_by_role("button", name="Save this one, then cut out another").click()
+        page.wait_for_function("window.cvn.photos.ownPhoto(101)")
+        self.assertTrue(near(page.evaluate(PIXEL, [101, 295, 375]), RED), page.evaluate(PIXEL, [101, 295, 375]))
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 2 of 5')")
+        self.assertIn("Move and zoom", page.inner_text(".scans"))
+        # the one cut out by hand saves too, and then on to the next it found
+        self.assertEqual(page.locator("input[aria-label='Which card is it?']").input_value(), "CORI-EN")
+        self.which(page, "CORI-EN002", "Dark Spell")
+        self.save(page)
+        page.wait_for_function("window.cvn.photos.ownPhoto(140)")
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 3 of 5')")
+        self.assertNotIn("Move and zoom", page.inner_text(".scans"))
+        # (not picked: another cut out now, and this one isn't lost: it comes after)
+        self.assertEqual(page.get_by_role("button", name="Save this one, then cut out another").count(), 0)
+        page.get_by_role("button", name="Cut out another card from this scan").click()
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 3 of 6')")
+        self.assertIn("Move and zoom", page.inner_text(".scans"))
+        page.get_by_role("button", name="Skip this card").click()
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 4 of 6')")
+        self.assertNotIn("Move and zoom", page.inner_text(".scans"))
+        self.which(page, "TKN5-EN047", "Yugi")
+        self.save(page)
+        page.wait_for_function("window.cvn.photos.ownPhoto(150)")
+        # (the crooked green one, cut out straight)
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 295, 375]), GREEN), page.evaluate(PIXEL, [150, 295, 375]))
+
+    def test_nine_laid_edge_to_edge(self):
+        # (a page of nine, a hair of glass between them: found as nine, not one card the shape of all of them)
+        bed = Image.new("RGB", (2550, 3300), LID)
+        arts = [RED, GREEN, BLUE, GREEN, PURPLE, BLUE, RED, GREEN, BLUE]
+        for i, art in enumerate(arts):
+            lay(bed, card(art), (40 + (i % 3) * 688, 60 + (i // 3) * 999))
+        # (and a speck of dust or two in the lines between them)
+        for box in ((722, 500, 725, 503), (1410, 2200, 1413, 2203), (300, 1053, 303, 1056), (1900, 2052, 1903, 2055)):
+            bed.paste((40, 40, 40), box)
+        page = self.open()
+        self.choose(page, [("page.png", png(bed))])
+        self.assertIn("card 1 of 9", self.status(page))
+        # (in reading order: the fifth, the middle one, is the only purple one)
+        for n in range(2, 6):
+            page.get_by_role("button", name="Skip this card").click()
+            page.wait_for_function("n => document.querySelector('.scans p[role=status]').innerText.includes('card ' + n + ' of 9')", arg=n)
+        self.which(page, "TKN5-EN047", "Yugi")
+        self.save(page)
+        page.wait_for_function("window.cvn.photos.ownPhoto(150)")
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 295, 375]), PURPLE), page.evaluate(PIXEL, [150, 295, 375]))
+        # (cut to its own edges, none of the next card in it)
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 295, 730]), BEIGE))
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 12, 430]), FRAME), page.evaluate(PIXEL, [150, 12, 430]))
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 578, 430]), FRAME), page.evaluate(PIXEL, [150, 578, 430]))
+        # (cut out by hand, the middle one framed roughly: lined up for you, though other cards are all round it)
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 6 of 9')")
+        page.get_by_role("button", name="Cut out another card from this scan").click()
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 6 of 10')")
+        page.locator("input[aria-label=Zoom]").fill("2.74")
+        page.focus(".crop-canvas")
+        for key in ["Shift+ArrowRight"] * 5 + ["Shift+ArrowDown"] * 2 + ["ArrowDown"] * 2:
+            page.keyboard.press(key)
+        page.get_by_role("button", name="Line it up").click()
+        self.which(page, "CORI-EN002", "Dark Spell")
+        self.save(page)
+        page.wait_for_function("window.cvn.photos.ownPhoto(140)")
+        self.assertTrue(near(page.evaluate(PIXEL, [140, 85, 165]), PURPLE), page.evaluate(PIXEL, [140, 85, 165]))
+        self.assertTrue(near(page.evaluate(PIXEL, [140, 505, 585]), PURPLE), page.evaluate(PIXEL, [140, 505, 585]))
+        self.assertTrue(near(page.evaluate(PIXEL, [140, 12, 430]), FRAME), page.evaluate(PIXEL, [140, 12, 430]))
+
+    def test_lined_up_for_you(self):
+        page = self.open()
+        self.choose(page, [("scan 1.png", scan_of_four())])
+        page.get_by_role("button", name="Cut out another card from this scan").click()
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 1 of 5')")
+        # the crooked one, put in the frame roughly: zoomed to about its size, the frame moved up over it
+        page.locator("input[aria-label=Zoom]").fill("2.44")
+        page.focus(".crop-canvas")
+        for _ in range(21):
+            page.keyboard.press("Shift+ArrowDown")
+        for _ in range(3):
+            page.keyboard.press("ArrowRight")
+        page.get_by_role("button", name="Line it up").click()
+        self.which(page, "TKN5-EN047", "Yugi")
+        self.save(page)
+        page.wait_for_function("window.cvn.photos.ownPhoto(150)")
+        # (straight, to its edges: the art's corners where they should be, the text box below, the frame at its side)
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 85, 165]), GREEN), page.evaluate(PIXEL, [150, 85, 165]))
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 505, 585]), GREEN), page.evaluate(PIXEL, [150, 505, 585]))
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 295, 730]), BEIGE))
+        self.assertTrue(near(page.evaluate(PIXEL, [150, 30, 430]), FRAME), page.evaluate(PIXEL, [150, 30, 430]))
+        # (nothing in the frame but the scanner's lid, bottom right: nothing to line up)
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 2 of 5')")
+        page.get_by_role("button", name="Cut out another card from this scan").click()
+        page.wait_for_function("document.querySelector('.scans p[role=status]').innerText.includes('card 2 of 6')")
+        page.locator("input[aria-label=Zoom]").fill("4")
+        page.focus(".crop-canvas")
+        for _ in range(36):
+            page.keyboard.press("Shift+ArrowLeft")
+        for _ in range(47):
+            page.keyboard.press("Shift+ArrowUp")
+        page.get_by_role("button", name="Line it up").click()
+        page.wait_for_selector("text=Couldn't find the card's edges there")
 
     def test_a_card_cropped_tight_named_for_its_number(self):
         page = self.open()
