@@ -4,6 +4,7 @@ order again, and remembered. Where a copy is kept: a drop-down of the places you
 written, with a new one written in when it's needed.
 Run: python -m unittest discover -s next/tests
 """
+import re
 import unittest
 
 from test_next import site, sync_playwright, PRODUCTS, GROUPS, price
@@ -61,7 +62,16 @@ class CardsSort(unittest.TestCase):
         return page.evaluate("[...document.querySelectorAll('.card-group')].map(g => [g.querySelector('h2') ? g.querySelector('h2').innerText : '', g.querySelector('.group-h .hint') ? g.querySelector('.group-h .hint').innerText : '', [...g.querySelectorAll('.tile')].map(t => new URL(t.href).hash.split('copy=')[1])])")
 
     def sort(self, page, label):
-        page.locator(".sort-chip", has_text=label).click()
+        """Picks an order from the Sort sheet: another one (from its usual end), or the same one again (turned round)."""
+        page.locator(".sort-btn").click()
+        page.wait_for_selector(".sort-sheet")
+        row = page.locator(".sort-sheet .sort-row").filter(has=page.locator(".row-title", has_text=re.compile("^" + re.escape(label) + "$")))
+        if row.get_attribute("aria-pressed") == "true":
+            page.locator(".sort-order .chip[aria-pressed=false]").click()
+        else:
+            row.click()
+        page.locator(".sort-sheet .btn-ink", has_text="Done").click()
+        page.wait_for_selector(".sort-sheet", state="detached")
         page.wait_for_timeout(50)
 
     def test_each_order_and_turned_round(self):
@@ -82,7 +92,53 @@ class CardsSort(unittest.TestCase):
         self.sort(page, "Quantity")
         self.assertEqual(self.order(page), ["b", "e", "c", "a", "d"])
         self.assertEqual(page.inner_text("p.hint[aria-live]"), "Most copies first")
-        self.assertEqual(page.locator(".sort-chip[aria-pressed=true] svg").count(), 1)
+        self.assertEqual(page.inner_text(".sort-btn"), "Sort: Quantity")
+
+    def test_the_sort_sheet(self):
+        page = self.open()
+        self.settled(page)
+        # one button, like the filters', saying the order in use; not a row of every order
+        self.assertEqual(page.locator(".sort-btn").count(), 1)
+        self.assertEqual(page.inner_text(".sort-btn"), "Sort: Value")
+        self.assertEqual(page.get_attribute(".sort-btn", "aria-label"), "Sort: Value, highest value first")
+        self.assertEqual(page.locator(".filter-line .sort-btn + .filter-btn").count(), 1)       # (beside Filter)
+        page.locator(".sort-btn").click()
+        page.wait_for_selector(".sort-sheet[role=dialog]")
+        # every order, with what it shows first; the one in use ticked
+        rows = page.locator(".sort-sheet .sort-row")
+        self.assertEqual(rows.locator(".row-title").all_inner_texts(),
+                         ["Value", "Set", "Name", "Newest added", "Quantity", "Location", "Rarity", "Language"])
+        self.assertEqual(rows.locator(".row-sub").nth(1).inner_text(), "Newest set first")
+        self.assertEqual(page.locator(".sort-sheet .sort-row[aria-pressed=true] .row-title").inner_text(), "Value")
+        # (the names lined up, ticked or not)
+        lefts = page.evaluate("[...document.querySelectorAll('.sort-sheet .sort-row .row-title')].map(t => Math.round(t.getBoundingClientRect().left))")
+        self.assertEqual(len(set(lefts)), 1, lefts)
+        # which end first, in the words of the order in use
+        self.assertEqual(page.locator(".sort-order .chip").all_inner_texts(), ["Highest value first", "Lowest value first"])
+        # another order: at once, behind the sheet, from its usual end; its words for the ends
+        rows.filter(has_text="Rarest first").click()
+        self.assertEqual(page.locator(".sort-order .chip").all_inner_texts(), ["Rarest first", "Most common first"])
+        self.assertEqual(page.locator(".sort-order .chip[aria-pressed=true]").inner_text(), "Rarest first")
+        self.assertEqual(page.evaluate("[window.cvn.store.db.settings.cardsSort, !!window.cvn.store.db.settings.cardsRev]"), ["rarity", False])
+        page.locator(".sort-order .chip", has_text="Most common first").click()
+        self.assertEqual(page.evaluate("!!window.cvn.store.db.settings.cardsRev"), True)
+        # (the same order again: stays turned round)
+        rows.filter(has_text="Rarest first").click()
+        self.assertEqual(page.evaluate("!!window.cvn.store.db.settings.cardsRev"), True)
+        # (another order: from its usual end again)
+        rows.nth(2).click()                                                              # (Name)
+        self.assertEqual(page.evaluate("[window.cvn.store.db.settings.cardsSort, !!window.cvn.store.db.settings.cardsRev]"), ["name", False])
+        # closed by Done, the X or a tap outside it
+        page.locator(".sort-sheet .btn-ink", has_text="Done").click()
+        page.wait_for_selector(".sort-sheet", state="detached")
+        self.assertEqual(page.inner_text(".sort-btn"), "Sort: Name")
+        self.assertEqual(page.inner_text("p.hint[aria-live]"), "A to Z")
+        page.locator(".sort-btn").click()
+        page.locator(".sort-sheet [aria-label='Close']").click()
+        page.wait_for_selector(".sort-sheet", state="detached")
+        page.locator(".sort-btn").click()
+        page.mouse.click(5, 5)
+        page.wait_for_selector(".sort-sheet", state="detached")
 
     def test_by_set_under_headings_and_by_place_in_one_list(self):
         page = self.open()

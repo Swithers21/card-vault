@@ -177,8 +177,6 @@ a{color:inherit}
 .group-h h2{margin:0;min-width:0;font:700 1.2rem/1.15 var(--cond);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .group-h .hint{white-space:nowrap}
 .card-group:first-of-type .group-h{margin-top:4px}
-.sort-chip{display:inline-flex;align-items:center;gap:4px}
-.sort-chip svg{width:16px;height:16px;margin-right:-4px}
 /* a new place for a copy */
 .place-new{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 /* photos from scans (its button by the Collection heading only where there's room: elsewhere, from Add cards) */
@@ -798,8 +796,10 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 
 /* filters for your cards (filters.js): the button, one chip per filter in use, and the sheet */
 .filter-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px}
-.filter-btn,.chip-off{display:inline-flex;align-items:center;gap:6px}
-.filter-btn svg{width:17px;height:17px}
+.filter-btn,.sort-btn,.chip-off{display:inline-flex;align-items:center;gap:6px}
+.filter-btn svg,.sort-btn svg{width:17px;height:17px}
+.sort-order .chip{display:inline-flex;align-items:center;gap:6px}
+.sort-order .chip svg{width:16px;height:16px}
 .chip-off{min-height:34px;padding:0 10px 0 12px;border-style:dashed}
 .chip-off svg{width:14px;height:14px;opacity:.7}
 .chip-n{display:inline-block;min-width:1.4em;padding:2px 6px;border-radius:999px;background:var(--hair);color:var(--ink);font:700 .74rem/1.2 var(--sans);text-align:center;margin-left:6px}
@@ -811,6 +811,6 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .filter-money{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}
 .filter-money .hint{margin:0}
 .filter-sets .row{grid-template-columns:22px minmax(0,1fr);text-align:left;width:100%}
-.filter-tick{font:800 1rem/1 var(--sans);color:var(--ink)}
+.filter-tick{font:800 1rem/1 var(--sans);color:var(--ink);width:1.1em;text-align:center}
 .filter-sets .row[aria-pressed="true"]{background:color-mix(in srgb,var(--ink) 7%,var(--case))}
 .filter-foot{position:sticky;bottom:-8px;background:var(--case);padding:10px 0 4px;margin-top:6px}

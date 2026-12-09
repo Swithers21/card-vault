@@ -103,10 +103,11 @@ export function CardsScreen() {
   useDataInfo();
   const owned = useOwned();
   const sort = SORTS.some(s => s[0] === db.settings.cardsSort) ? db.settings.cardsSort : "value", rev = !!db.settings.cardsRev;
-  // (another order: from its usual end; the same one again: turned round)
-  const pick = k => { if (k === sort) setSetting("cardsRev", !rev); else { setSetting("cardsSort", k); setSetting("cardsRev", false); } };
+  // (an order, and which end of it first)
+  const pick = (k, r) => { if (k !== sort) setSetting("cardsSort", k); if (!!r !== rev) setSetting("cardsRev", !!r); };
   const [find, setFind] = useState(null);
   const [filtering, setFiltering] = useState(false);
+  const [sorting, setSorting] = useState(false);
   const filter = db.settings.cardsFilter || {}, nFilters = filterCount(filter), setFilter = v => setSetting("cardsFilter", filterCount(v) ? v : null);
   const worth = useMemo(() => {
     let now = 0, week = 0, weekKnown = 0, copies = 0, best = null;
@@ -159,11 +160,9 @@ export function CardsScreen() {
         <div class="hint">${best.p.number} · ${shortRarity(best.p.rarity)}</div><div class="trophy-value">${money(best.value)}</div></div></a>` : null}
     ${find != null ? html`<div class="search" style="margin:0 0 14px"><${Icon} name="search"/><input class="input" type="search" placeholder="Name, card number or place" value=${find}
       onInput=${e => setFind(e.target.value)} autofocus aria-label="Find in your cards"/></div>` : null}
-    <div class="seg" role="group" aria-label="Order" style="margin:0 0 6px">
-      ${SORTS.map(([k, l]) => html`<button type="button" class="chip sort-chip" aria-pressed=${sort === k} onClick=${() => pick(k)}
-        title=${sort === k ? "Tap again to turn the order round" : null}>${l}${sort === k ? html`<${Icon} name=${rev ? "up" : "down"}/>` : null}</button>`)}
-    </div>
     <div class="filter-line">
+      <button type="button" class="chip sort-btn" aria-haspopup="dialog" onClick=${() => setSorting(true)}
+        aria-label=${"Sort: " + words[1] + ", " + (rev ? words[3] : words[2]).toLowerCase()}><${Icon} name="sort"/>Sort: ${words[1]}</button>
       <button type="button" class="chip filter-btn" aria-pressed=${nFilters > 0} aria-haspopup="dialog" onClick=${() => setFiltering(true)}><${Icon} name="filter"/>Filter${nFilters ? html`<span class="chip-n">${nFilters}</span>` : null}</button>
       ${activeChips(filter).map(([label, without]) => html`<button type="button" class="chip chip-off" key=${label} onClick=${() => setFilter(without)} aria-label=${"Stop filtering by " + label}>${label}<${Icon} name="close"/></button>`)}
       ${nFilters > 1 ? html`<button class="link" type="button" onClick=${() => setFilter(null)}>Clear filters</button>` : null}
@@ -176,7 +175,25 @@ export function CardsScreen() {
             <h2>${g.name}</h2><span class="hint">${plural(g.items.reduce((t, o) => t + o.item.qty, 0), "card")} · ${moneyBig(g.items.reduce((t, o) => t + o.total, 0))}</span><${Icon} name="chevron"/></button>` : null}
           ${shut ? null : html`<${CardGrid} items=${g.items} keyOf=${o => o.item.id} renderItem=${o => html`<${Tile} o=${o}/>`}/>`}</section>`; })
       : html`<p class="hint">${find ? "No cards match “" + find + "”" + (nFilters ? " with these filters." : ".") : "No cards match these filters."}</p>`}
-    ${filtering ? html`<${FilterSheet} list=${owned} value=${filter} onChange=${setFilter} onClose=${() => setFiltering(false)}/>` : null}`;
+    ${filtering ? html`<${FilterSheet} list=${owned} value=${filter} onChange=${setFilter} onClose=${() => setFiltering(false)}/>` : null}
+    ${sorting ? html`<${SortSheet} sort=${sort} rev=${rev} onPick=${pick} onClose=${() => setSorting(false)}/>` : null}`;
+}
+
+// the orders to choose from, in a sheet like the filters': each with what it shows first; then which end first
+function SortSheet({sort, rev, onPick, onClose}) {
+  const words = SORTS.find(s => s[0] === sort);
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet sort-sheet" role="dialog" aria-modal="true" aria-labelledby="sortTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="sortTitle">Sort your cards</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <div class="field filter-field"><span>Sort by</span><div class="rows">
+        ${SORTS.map(([k, l, first]) => html`<button type="button" class="row sort-row" key=${k} aria-pressed=${k === sort} onClick=${() => onPick(k, k === sort ? rev : false)}>
+          <span class="filter-tick" aria-hidden="true">${k === sort ? "✓" : ""}</span><span><div class="row-title">${l}</div><div class="row-sub">${first}</div></span></button>`)}</div></div>
+      <div class="field filter-field"><span>Order</span><div class="seg sort-order" role="group" aria-label="Order">
+        <button type="button" class="chip" aria-pressed=${!rev} onClick=${() => onPick(sort, false)}><${Icon} name="down"/>${words[2]}</button>
+        <button type="button" class="chip" aria-pressed=${rev} onClick=${() => onPick(sort, true)}><${Icon} name="up"/>${words[3]}</button></div></div>
+      <div class="btn-row filter-foot"><button class="btn btn-ink" type="button" onClick=${onClose}>Done</button></div>
+    </div>`;
 }
 
 export function Tile({o}) {
