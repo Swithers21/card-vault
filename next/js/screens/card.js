@@ -21,6 +21,7 @@ export function CardScreen({id, item}) {
   const [ed, setEd] = useState(null);
   const [adding, setAdding] = useState(false);   // (false, "mine" or "shop")
   const [editing, setEditing] = useState(null);
+  const [moving, setMoving] = useState(false);
   const [photo, setPhoto] = useState(false);
   const [others, setOthers] = useState([]);
   useEffect(() => { let live = true; setOthers([]); printings(id).then(l => live && setOthers(l.filter(x => x.id !== id))); return () => { live = false; }; }, [id]);
@@ -79,7 +80,8 @@ export function CardScreen({id, item}) {
           ${raw ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setSetting("gradingPlan", [...new Set((db.settings.gradingPlan || []).concat(raw.id))]); go("insights/grading"); }}>Get it graded</button>` : null}
         </div>
         ${p.kind === "card" ? html`<${GradedPrices} p=${p} ed=${showEd}/>` : null}
-        ${copies.length ? html`<div class="section-h"><h2>Your copies</h2><span class="hint">${plural(copies.reduce((t, c) => t + c.qty, 0), "card")}</span></div>
+        ${copies.length ? html`<div class="section-h"><h2>Your copies</h2><span class="hint">${plural(copies.reduce((t, c) => t + c.qty, 0), "card")}</span>
+            ${copies.some(c => !c.grading) ? html`<button class="btn btn-quiet copies-move" type="button" onClick=${() => setMoving(true)}><${Icon} name="move"/>Move</button>` : null}</div>
           <div class="rows">${copies.map(c => html`<button type="button" class="row" onClick=${() => setEditing(c)}>
             <span class="code">×${c.qty}</span>
             <span><div class="row-title">${c.grade ? c.grade.co + " " + c.grade.g + (c.ed ? ", " + c.ed : "") : (c.ed || "Any edition") + ", " + condName(c.cond)}</div>
@@ -95,7 +97,59 @@ export function CardScreen({id, item}) {
         <div class="tile-meta"><div class="tile-name">${o.number || o.setCode}</div><div class="tile-sub">${shortRarity(o.rarity)}</div><div class="tile-price">${money(priceOf(o)?.m)}</div></div></a>`)}</div>` : null}
     ${adding ? html`<${AddSheet} p=${p} forShop=${adding === "shop"} onClose=${() => setAdding(false)}/>` : null}
     ${editing ? html`<${EditSheet} p=${p} c=${editing} onClose=${() => setEditing(null)}/>` : null}
+    ${moving ? html`<${MoveSheet} p=${p} copies=${copies.filter(c => !c.grading)} start=${copy} onClose=${() => setMoving(false)}/>` : null}
     ${photo ? html`<${PhotoSheet} p=${p} onClose=${() => setPhoto(false)}/>` : null}`;
+}
+
+// ---------- moving copies to another place: some of them (the rest stay) or all; onto a copy just like them that's
+// already there, else a copy of their own ----------
+const placeKey = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+const sameCopy = (a, b) => a.pid === b.pid && (a.ed || "") === (b.ed || "") && a.cond === b.cond && (a.paid ?? null) === (b.paid ?? null)
+  && !!a.stock === !!b.stock && (a.print || "") === (b.print || "") && JSON.stringify(a.grade || null) === JSON.stringify(b.grade || null) && !a.grading && !b.grading;
+// n of copy c to place `to`: undoes itself
+export function moveCopies(c, n, to) {
+  const place = String(to || "").trim().replace(/\s+/g, " ");
+  const there = db.items.find(x => x.id !== c.id && sameCopy(x, c) && placeKey(x.place) === placeKey(place));
+  const undos = [];
+  if (n >= c.qty) {
+    if (there) { undos.push(put("items", Object.assign({}, there, {qty: there.qty + c.qty}))); undos.push(remove("items", c.id)); }
+    else undos.push(put("items", Object.assign({}, c, {place})));
+  } else {
+    undos.push(put("items", Object.assign({}, c, {qty: c.qty - n})));
+    undos.push(there ? put("items", Object.assign({}, there, {qty: there.qty + n})) : put("items", Object.assign({}, c, {id: uid(), qty: n, place})));
+  }
+  return () => undos.reverse().forEach(u => u());
+}
+const copyWords = c => [c.grade ? c.grade.co + " " + c.grade.g : (c.ed || "Any edition") + ", " + condName(c.cond), c.stock ? "in the shop" : ""].filter(Boolean).join(", ");
+function MoveSheet({p, copies, start, onClose}) {
+  const [from, setFrom] = useState((copies.find(c => start && c.id === start.id) || copies[0]).id);
+  const c = copies.find(x => x.id === from) || copies[0];
+  const [n, setN] = useState(c.qty);
+  const [to, setTo] = useState("");
+  const pick = x => { setFrom(x.id); setN(x.qty); };
+  const ok = c && n >= 1 && n <= c.qty && !!placeKey(to) && placeKey(to) !== placeKey(c.place);
+  const move = () => {
+    if (!ok) return;
+    const undo = moveCopies(c, n, to);
+    toast("Moved " + plural(n, "copy", "copies") + " of " + cleanName(p.name) + " to " + to.trim(), undo);
+    onClose();
+  };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet move-sheet" role="dialog" aria-modal="true" aria-labelledby="moveTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="moveTitle">Move copies</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <p class="hint" style="margin-top:0">${cleanName(p.name)}${p.number ? " · " + p.number : ""}</p>
+      ${copies.length > 1 ? html`<div class="field"><span>Which copies</span><div class="rows">${copies.map(x => html`<button type="button" class="row" key=${x.id} aria-pressed=${x.id === c.id} onClick=${() => pick(x)}>
+          <span class="filter-tick" aria-hidden="true">${x.id === c.id ? "✓" : ""}</span>
+          <span><div class="row-title">×${x.qty} · ${copyWords(x)}</div><div class="row-sub">${x.place || "No place set"}</div></span></button>`)}</div></div>`
+        : html`<p class="hint">×${c.qty} · ${copyWords(c)} · now in ${c.place || "no place"}</p>`}
+      ${c.qty > 1 ? html`<div class="field"><span>How many to move</span><div class="stepper">
+          <button type="button" aria-label="One fewer" disabled=${n <= 1} onClick=${() => setN(Math.max(1, n - 1))}>−</button><output aria-live="polite">${n}</output>
+          <button type="button" aria-label="One more" disabled=${n >= c.qty} onClick=${() => setN(Math.min(c.qty, n + 1))}>+</button></div>
+          <span class="hint">of ${c.qty}${n < c.qty ? "; " + plural(c.qty - n, "stays", "stay") + " in " + (c.place || "no place") : ""}</span></div>` : null}
+      <${PlacePicker} value=${to} onChange=${setTo} label="Move to" placeholder="Like Deck box"/>
+      <button class="btn btn-ink btn-block" type="button" disabled=${!ok} onClick=${move}>${ok ? "Move " + plural(n, "copy", "copies") + " to " + to.trim() : "Choose where they go"}</button>
+    </div>`;
 }
 
 // changing a copy: how many, condition, edition, place, price paid; into the shop or out of the collection
