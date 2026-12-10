@@ -814,3 +814,6 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .filter-tick{font:800 1rem/1 var(--sans);color:var(--ink);width:1.1em;text-align:center}
 .filter-sets .row[aria-pressed="true"]{background:color-mix(in srgb,var(--ink) 7%,var(--case))}
 .filter-foot{position:sticky;bottom:-8px;background:var(--case);padding:10px 0 4px;margin-top:6px}
+/* (moving copies: the button by "Your copies") */
+.copies-move{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px}
+.copies-move svg{width:17px;height:17px}

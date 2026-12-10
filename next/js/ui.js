@@ -159,6 +159,7 @@ const ICONS = {
   open: "M3.5 8.5L12 4.5l8.5 4M3.5 8.5v9l8.5 4 8.5-4v-9M3.5 8.5l8.5 4 8.5-4M12 12.5v9M7.5 6.6l8.5 4",
   filter: "M4 5.5h16l-6.2 7.4v5.4l-3.6 1.9v-7.3z",
   sort: "M8 4.5v15M4.5 16L8 19.5l3.5-3.5M16 19.5v-15M12.5 8L16 4.5l3.5 3.5",
+  move: "M4 12h13M13 7.5l4.5 4.5-4.5 4.5M20.5 5v14",
   camera: "M4 8.5a1.5 1.5 0 0 1 1.5-1.5h2.3l1.5-2.5h5.4l1.5 2.5h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"
 };
 export const Icon = ({name, label}) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
