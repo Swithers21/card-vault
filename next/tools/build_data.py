@@ -69,8 +69,42 @@ def european(groups, products):
     return new_groups, rows, twins
 
 
+# a card number's set code: "MZMU-EN001" -> MZMU
+NUMBER_CODE = re.compile(r"^([A-Z0-9]{2,6})-")
+
+
+def fill_codes(groups, products, promos=True):
+    """Each set with its code. TCGplayer leaves some blank (Maze of Muertos, 2026): those are read off the set's own card
+    numbers, the code most of them start with (MZMU-EN001...), when at least 3 in 5 share it; a set with no such code
+    (a video game's promos, numbered every which way) stays without one. TCGplayer's own code is always kept.
+    promos=False: Sneak Preview and Special Edition promos' numbers (MZMU-ENSP1) not counted, so a group of a set's promos
+    isn't taken for the set itself when promos are matched to their sets."""
+    seen = {}
+    for row in products:
+        if len(row) > 6 and row[6] == 1:
+            continue
+        if not promos and EDITION_PROMO.match(str(row[3] or "")):
+            continue
+        m = NUMBER_CODE.match(str(row[3] or "").upper())
+        if m:
+            seen.setdefault(row[1], []).append(m.group(1))
+    out = []
+    for gi, g in enumerate(groups):
+        code = str(g[2] or "").strip()
+        if not code and seen.get(gi):
+            codes = seen[gi]
+            best = max(set(codes), key=lambda c: (codes.count(c), c))
+            if codes.count(best) * 5 >= len(codes) * 3:
+                code = best
+        out.append([g[0], g[1], code, g[3]] + list(g[4:]))
+    return out
+
+
 def build(data):
     rarities, subtypes = data["rarities"], data["subtypes"]
+    # (each set's code, TCGplayer's or read off its card numbers where TCGplayer has none)
+    link_groups = fill_codes(data["groups"], data["products"], promos=False)
+    data = dict(data, groups=fill_codes(data["groups"], data["products"]))
     extra_groups, extra_rows, twins = european(data["groups"], data["products"])
     groups, products = data["groups"] + extra_groups, data["products"] + extra_rows
     # sets, in the order TCGplayer released them (newest first); unknown dates last
@@ -106,7 +140,7 @@ def build(data):
             price["p"].append(prices)
     sets = [[groups[i][0], groups[i][1], groups[i][2], groups[i][3], counts[i][0], counts[i][1]] for i in order]
     catalog = {"format": FORMAT, "sets": sets, "rarities": rarities, "names": names, "cards": cols,
-               "links": links(data["groups"], data["products"]), "twins": twins}
+               "links": links(link_groups, data["products"]), "twins": twins}
     prices = {"format": FORMAT, "generated": data.get("generated"), "history": data.get("history") or {},
               "editions": subtypes, "prices": price}
     return catalog, prices
