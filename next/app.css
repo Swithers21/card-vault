@@ -861,3 +861,7 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .ai-howto{margin:0 0 6px;line-height:1.5;white-space:pre-line}
 .ai-notes{margin:0 0 10px;padding-left:1.2em;line-height:1.45}
 .ai-notes li{margin:2px 0}
+.builder-around{margin:0 0 12px}
+.built-around{color:var(--ink);font-weight:600}
+.tile-around{color:var(--ink);font-weight:600}
+.ai-budget{margin:-4px 0 0}

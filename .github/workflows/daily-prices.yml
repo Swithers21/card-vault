@@ -267,6 +267,12 @@ jobs:
           if [ ! -f banlist.json ]; then python banlist.py --from-cache || true; fi
           if [ -f banlist.json ] && [ -f next-data/version.json ]; then python next/tools/build_banlist.py banlist.json next-data; fi
 
+      # The new Card Vault's deck builder: which cards belong to which archetype, and the text of cards newer than Claude knows
+      - name: The new Card Vault's archetypes
+        if: hashFiles('next/tools/build_themes.py') != ''
+        continue-on-error: true
+        run: if [ -f card-themes.js ] && [ -f next-data/version.json ]; then python next/tools/build_themes.py card-themes.js next-data; fi
+
       # Phone alerts without the PC: only once you've added the CARDVAULT_ALERTS secret (Card Vault's Settings >
       # Phone alerts shows it). It reads the locked alerts file the website keeps in your Google Drive.
       - name: Phone alerts

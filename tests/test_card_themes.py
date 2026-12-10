@@ -15,8 +15,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import card_themes as ct  # noqa: E402
 
 
-def c(name, desc="", arch=None, frame="effect", type_="Effect Monster", formats=("TCG", "OCG"), treated=None):
+def c(name, desc="", arch=None, frame="effect", type_="Effect Monster", formats=("TCG", "OCG"), treated=None, tcg_date=None):
     misc = {"formats": list(formats)}
+    if tcg_date:
+        misc["tcg_date"] = tcg_date
     if treated:
         misc["treated_as"] = treated
     out = {"id": abs(hash(name)) % 10 ** 8, "name": name, "type": type_, "frameType": frame, "desc": desc, "misc_info": [misc]}
@@ -42,6 +44,8 @@ CARDS = [
     c("Sheep Token", "", frame="token", type_="Token"),
     c("Rush Only Monster", "", formats=("Rush Duel",)),
     c("Master Duel Only", "", formats=("Master Duel",)),
+    c("Brand New Dragon", "Draw 2 cards.", tcg_date="2026-08-14"),
+    c("Older Dragon", "Draw 1 card.", tcg_date="2025-03-01"),
 ]
 ARCHETYPES = [{"archetype_name": a} for a in ("Shaddoll", "Dark Magician", "Toon", "Harpie", "Magician Girl")]
 
@@ -75,6 +79,10 @@ class Building(unittest.TestCase):
     def test_skills_tokens_and_other_games_cards_are_left_out(self):
         for n in ("Skill Card Thing", "Sheep Token", "Rush Only Monster", "Master Duel Only"):
             self.assertNotIn(n, self.by)
+
+    def test_newer_cards_keep_their_text(self):
+        # (out after Claude's knowledge runs out: the deck builder sends their text to Claude; the rest, not)
+        self.assertEqual(self.data["texts"], {"Brand New Dragon": "Draw 2 cards."})
 
     def test_every_archetype_is_listed(self):
         self.assertEqual(sorted(self.t[i] for i in self.data["arch"]), ["Dark Magician", "Harpie", "Magician Girl", "Shaddoll", "Toon"])

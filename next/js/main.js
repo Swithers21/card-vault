@@ -18,7 +18,8 @@ import {ScansScreen} from "./screens/scans.js";
 import {OpeningScreen} from "./screens/opening.js";
 import {SparesScreen} from "./screens/spares.js";
 import {DecksScreen, DeckScreen} from "./screens/decks.js";
-import {BuiltScreen} from "./screens/builder.js";
+import {BuiltScreen, cents} from "./screens/builder.js";
+import {aiKeyNow, looksLikeKey, setAiKey, dropAiKey, aiCredit, setAiCredit, aiBudget, aiModel, MODELS} from "./ai.js";
 import {PrintScreen} from "./screens/placeholders.js";
 import {ShowScreen} from "./screens/show.js";
 import {WrappedScreen, wrappedYears} from "./screens/wrapped.js";
@@ -123,6 +124,7 @@ export function SettingsScreen() {
     <div class="btn-row">${wrappedYears(store.items).map(y => html`<a class="btn" href=${"#/wrapped/" + y}>Your ${y} in cards</a>`)}</div>
     <${SyncSection}/>
     <${PcSection}/>
+    <${ClaudeSection}/>
     <${GradingSection}/>
     <section class="section-h"><h2>Selling fees</h2><span class="hint">for the shop's profit</span></section>
     <div class="facts" style="grid-template-columns:1fr 1fr">
@@ -181,6 +183,37 @@ function PcSection() {
     <div class="btn-row" style="margin-top:10px"><button class="btn btn-ink" type="button" disabled=${!key.trim()} onClick=${test}>${saved && saved === key.trim() ? "Check the key" : "Save and check"}</button>
       ${saved ? html`<button class="btn btn-quiet" type="button" onClick=${() => { setPcKey(""); setKey(""); setCheck("Key removed from this device."); }}>Remove the key</button>` : null}</div>
     ${check ? html`<p class="hint" role="status">${check}</p>` : null}`;
+}
+// the deck builder's Claude: your Anthropic API key and your Console credit, kept on this device only; about how many
+// decks are left, counted down from the credit you typed by what each deck cost (no extra requests to Anthropic)
+function ClaudeSection() {
+  const [key, setKey] = useState("");
+  const [show, setShow] = useState(false);
+  const [saved, setSaved] = useState(aiKeyNow);
+  const [credit, setCredit] = useState(() => { const c = aiCredit(); return c ? String(c.amount) : ""; });
+  const [note, setNote] = useState("");
+  const [, redraw] = useState(0);
+  const model = aiModel(), b = aiBudget(model), name = (MODELS.find(m => m[0] === model) || MODELS[0])[1];
+  const save = () => { setAiKey(key); setSaved(aiKeyNow()); setKey(""); setNote("Key saved on this device."); };
+  const drop = () => { dropAiKey(); setSaved(""); setNote("Key removed from this device."); };
+  const keepCredit = () => { setAiCredit(+credit || 0); redraw(n => n + 1); setNote(+credit > 0 ? "Credit saved: it counts down as you build decks." : "Credit cleared."); };
+  const c = aiCredit();
+  return html`<section class="section-h"><h2>Deck builder (Claude)</h2></section>
+    <p class="hint" style="margin-top:0">With your own Anthropic API key, Decks > Deck builder can ask Claude to build the best deck from your cards. The key is kept on this device only (it isn't synced) and is sent only to Anthropic when you build. Each deck is charged to your Anthropic account. You can make a key at console.anthropic.com.</p>
+    ${saved ? html`<p class="hint" role="status">A key is saved on this device (ending ${saved.slice(-4)}).</p>
+        <div class="btn-row"><button class="btn btn-quiet" type="button" onClick=${drop}>Remove the key</button></div>`
+      : html`<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center">
+          <input class="input" type=${show ? "text" : "password"} autocomplete="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Your Anthropic API key" value=${key} onInput=${e => setKey(e.target.value)}/>
+          <button class="btn btn-quiet" type="button" onClick=${() => setShow(!show)}>${show ? "Hide" : "Show"}</button></div>
+        <div class="btn-row" style="margin-top:10px"><button class="btn btn-ink" type="button" disabled=${!looksLikeKey(key)} onClick=${save}>Save the key on this device</button></div>`}
+    <label class="field" style="margin-top:14px"><span>Your Console credit ($, optional)</span>
+      <div style="display:grid;grid-template-columns:minmax(0,9rem) auto;justify-content:start;gap:8px;align-items:center">
+        <input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Like 5.00" aria-label="Your Console credit" value=${credit} onInput=${e => setCredit(e.target.value)}/>
+        <button class="btn" type="button" onClick=${keepCredit}>Save</button></div></label>
+    <p class="hint ai-left" role="status">${b.decks != null ? "About " + plural(b.decks, "deck") + " left with " + name + ": " + cents(b.left) + " of the " + cents(c.amount) + " you put in on " + new Date(c.at).toLocaleDateString("en-US", {dateStyle: "medium"}) + "."
+      : "Anthropic doesn't share your balance with apps, so type it here when you top up; Card Vault counts it down by what each deck costs and shows about how many are left."}
+      ${b.last ? " Your last deck cost about " + cents(b.last.cost) + "." : ""}</p>
+    ${note ? html`<p class="hint" role="status">${note}</p>` : null}`;
 }
 // grading: the company you usually use, shipping, and how much a grade must gain to be worth it
 function GradingSection() {

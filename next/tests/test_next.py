@@ -21,6 +21,7 @@ import build_ocg  # noqa: E402
 import build_scans  # noqa: E402
 import build_packs  # noqa: E402
 import build_banlist  # noqa: E402
+import build_themes  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -66,7 +67,7 @@ def tcg_data(products=PRODUCTS, groups=GROUPS):
             "groups": groups, "rarities": RARITIES, "subtypes": SUBTYPES, "products": products}
 
 
-def site(products=PRODUCTS, groups=GROUPS, extra=None, decks=None, ocg=None, scans=None, packs=None, banlist=None):
+def site(products=PRODUCTS, groups=GROUPS, extra=None, decks=None, ocg=None, scans=None, packs=None, banlist=None, themes=None):
     """A copy of next/ with the made-up data (and deck lists, decks.json's layout, if given; and Japanese and Korean
     cards, ocg_market.py's ocg-cards.js and ocg-market.js layouts: (cards, market), if given; and Yugipedia's scans of
     English tokens and field center cards, card_scans.py's en.json "scans": {product id: [file, similar]}, if given),
@@ -91,6 +92,9 @@ def site(products=PRODUCTS, groups=GROUPS, extra=None, decks=None, ocg=None, sca
     if banlist is not None:
         # (the Forbidden & Limited lists: banlist.py's "lists": {"tcg": {card name: "Forbidden" | "Limited" | "Semi-Limited"}, "ocg": ...})
         build_banlist.write(os.path.join(root, "next", "data"), build_banlist.build({"checked": "2026-12-09T02:00:00+00:00", "lists": banlist}))
+    if themes is not None:
+        # (which cards belong to which archetype: card_themes.py's {terms, cards: [[name, archetype, quoted, treated as, kind]], texts})
+        build_themes.write(os.path.join(root, "next", "data"), build_themes.build(themes))
     handler = functools.partial(QuietHandler, directory=root)
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()

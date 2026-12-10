@@ -88,9 +88,10 @@ async function deckAsk(what, args) {
   for (const d of r ? [r.deck, r].filter(Boolean) : []) for (const l of [d.main, d.extra, d.side, d.missing]) if (Array.isArray(l)) keep(l.map(c => c.p).filter(Boolean));
   return r;
 }
-export const buildDecks = (f, owned, type) => deckAsk("build", {f, owned, type});
-export const aiBrief = (f, owned) => deckAsk("aiBrief", {f, owned});
-export const checkDeck = (f, owned, deck) => deckAsk("checkDeck", Object.assign({f, owned}, deck));
+// (around: the product ids you're building around, a checklist's: the chibi cards say)
+export const buildDecks = (f, owned, type, around) => deckAsk("build", {f, owned, type, around});
+export const aiBrief = (f, owned, around, wish) => deckAsk("aiBrief", {f, owned, around, wish});
+export const checkDeck = (f, owned, deck, around) => deckAsk("checkDeck", Object.assign({}, deck, {f, owned, around}));
 // your copies by card, for decks: [[product id, copies]] (your shop's stock too, or not; graded ones stay in their slabs)
 export function ownedFor(items, withStock) {
   const n = new Map();

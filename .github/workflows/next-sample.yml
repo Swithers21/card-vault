@@ -74,6 +74,9 @@ jobs:
       - name: The ban list
         if: hashFiles('next/tools/build_banlist.py') != ''
         run: if [ -f banlist.json ]; then python next/tools/build_banlist.py banlist.json sample/data; fi
+      - name: The archetypes
+        if: hashFiles('next/tools/build_themes.py') != ''
+        run: if [ -f card-themes.js ]; then python next/tools/build_themes.py card-themes.js sample/data; fi
       - name: A few sets' pictures
         run: python next/tools/sample_for_dev.py sample/data sample/img card-scans && du -sh sample/img
       - name: Put it on the next-sample branch
