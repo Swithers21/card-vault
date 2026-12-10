@@ -865,3 +865,7 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .built-around{color:var(--ink);font-weight:600}
 .tile-around{color:var(--ink);font-weight:600}
 .ai-budget{margin:-4px 0 0}
+/* (Start a master set: every set, under its year; years off screen not drawn until scrolled to) */
+.set-count{margin:-6px 0 12px}
+.set-year{content-visibility:auto;contain-intrinsic-size:auto 900px;margin:0 0 18px}
+.set-year-h{font:700 1.15rem/1.1 var(--cond);margin:0 0 8px}
