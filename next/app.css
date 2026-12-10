@@ -796,8 +796,8 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 
 /* filters for your cards (filters.js): the button, one chip per filter in use, and the sheet */
 .filter-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px}
-.filter-btn,.sort-btn,.chip-off{display:inline-flex;align-items:center;gap:6px}
-.filter-btn svg,.sort-btn svg{width:17px;height:17px}
+.filter-btn,.sort-btn,.move-btn,.chip-off{display:inline-flex;align-items:center;gap:6px}
+.filter-btn svg,.sort-btn svg,.move-btn svg{width:17px;height:17px}
 .sort-order .chip{display:inline-flex;align-items:center;gap:6px}
 .sort-order .chip svg{width:16px;height:16px}
 .chip-off{min-height:34px;padding:0 10px 0 12px;border-style:dashed}
@@ -826,3 +826,25 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .open-size .input{max-width:6.5rem}
 .open-whence{margin:6px 0 14px}
 .unit-chip b{white-space:nowrap}
+/* (moving many cards from your collection: picked ones ringed, how many on top of each, then where to in a bar at the foot) */
+.move-btn[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.pick-line{display:flex;align-items:baseline;gap:12px;margin:0 0 8px}
+.pick-line .hint{flex:1;margin:0}
+.pick-tile{position:relative}
+.pick-hit{display:block;width:100%;border:0;padding:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer;position:relative}
+.pick-hit:disabled{cursor:default;opacity:.45}
+.pick-hit .sleeve{transition:box-shadow .15s}
+.pick-tile[data-picked="true"] .sleeve{box-shadow:0 0 0 3px var(--case),0 0 0 6px var(--ink)}
+.pick-tick{position:absolute;z-index:3;top:6px;left:6px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+  border:2px solid #fff;background:rgba(0,0,0,.28);color:var(--on-ink);font:700 .9rem/1 var(--sans);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.pick-tile[data-picked="true"] .pick-tick{background:var(--ink);border-color:var(--ink)}
+.pick-count{position:absolute;z-index:3;left:0;right:0;top:0;aspect-ratio:59/86;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6%;pointer-events:none}
+.pick-count .stepper{pointer-events:auto;background:var(--case);box-shadow:var(--shadow)}
+.pick-count .stepper button{width:34px;height:34px}
+.pick-count output small{font:600 .72rem/1 var(--semi);color:var(--ink-3)}
+.pick-room{height:84px}
+.pick-bar{position:fixed;z-index:12;left:0;right:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;
+  padding:10px max(var(--pad),env(safe-area-inset-right)) 10px max(var(--pad),env(safe-area-inset-left));background:var(--case);border-top:1px solid var(--hair);box-shadow:0 -6px 18px rgba(0,0,0,.08)}
+.pick-bar p{flex:1;margin:0;font:600 .95rem/1.2 var(--sans);min-width:0}
+.pick-bar .btn{white-space:nowrap}
+@media (min-width:900px){.pick-bar{left:88px;bottom:0}}
