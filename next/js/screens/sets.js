@@ -285,16 +285,24 @@ export function NewSetScreen({kind}) {
   }
   const t = find.trim().toLowerCase();
   const tracked = new Set(db.lists.filter(l => l.kind === "set").map(l => l.setId));
-  // (each language's sets, newest first)
+  // (every set in the language, newest first, under its year; sets with nothing to collect, only boxes and packs, left out)
   const shown = all.filter(s => s.cards > 0 && (s.lang || "English") === lang && (!t || s.name.toLowerCase().includes(t) || String(s.code).toLowerCase().startsWith(t)))
-    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 80);
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const years = [];
+  for (const s of shown) {
+    const y = s.date ? String(s.date).slice(0, 4) : "";
+    if (!years.length || years[years.length - 1].y !== y) years.push({y, sets: []});
+    years[years.length - 1].sets.push(s);
+  }
   const start = s => { if (english(s) && db.settings.setsSeen && s.id > db.settings.setsSeen.upTo) seeSets([s.id]); startMasterSet(s); };
   return html`${head}
     <div class="seg" role="group" aria-label="Language" style="margin:0 0 10px">${["English", "Japanese", "Korean"].map(l => html`<button type="button" class="chip" key=${l} aria-pressed=${lang === l} onClick=${() => setLang(l)}>${l}</button>`)}</div>
     <div class="search" style="margin:4px 0 16px"><${Icon} name="search"/><input class="input" type="search" placeholder="Set name or code, like CORI" value=${find} onInput=${e => setFind(e.target.value)} autofocus aria-label="Find a set"/></div>
-    <div class="rows">${shown.map(s => html`<button type="button" class="row" key=${s.id} onClick=${() => start(s)}>
-      <span class="code">${s.code || "—"}</span><span><div class="row-title">${s.name}</div><div class="row-sub">${[s.date ? fmtDate(s.date) : "", plural(s.cards, "printing")].filter(Boolean).join(" · ")}</div></span>
-      <span class="row-end hint">${tracked.has(s.id) ? "Tracking" : ""}</span></button>`)}</div>
+    ${all.length ? html`<p class="hint set-count">${t ? (shown.length ? plural(shown.length, "set") + " found" : "No set found. Try part of its name, or its code.") : plural(shown.length, lang + " set") + ", newest first"}</p>` : null}
+    ${years.map(g => html`<section class="set-year" key=${g.y || "none"}><h2 class="set-year-h">${g.y || "Date unknown"}</h2>
+      <div class="rows">${g.sets.map(s => html`<button type="button" class="row" key=${s.id} onClick=${() => start(s)}>
+        <span class="code">${s.code || "—"}</span><span><div class="row-title">${s.name}</div><div class="row-sub">${[s.date ? fmtDate(s.date) : "", plural(s.cards, "printing")].filter(Boolean).join(" · ")}</div></span>
+        <span class="row-end hint">${tracked.has(s.id) ? "Tracking" : ""}</span></button>`)}</div></section>`)}
     ${!all.length ? html`<p class="hint">${info.error ? "The set list couldn't load." : "Loading the sets…"}</p>` : null}`;
 }
 
