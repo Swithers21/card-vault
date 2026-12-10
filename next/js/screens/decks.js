@@ -4,19 +4,15 @@
 // what that costs, the whole list as cards, and the missing ones onto your want list in one go.
 import {html, useState, useEffect, useMemo, Icon, Sleeve, CardGrid, money, moneyBig, plural, cleanName, fmtDate, toast, uid, tcgplayerUrl} from "../ui.js";
 import {db, useDb, put} from "../store.js";
-import {decksFor, deckFor, decksWith, products, productNow, useDataInfo} from "../data.js";
+import {decksFor, deckFor, decksWith, products, productNow, useDataInfo, ownedFor, deckName} from "../data.js";
+import {BuilderView} from "./builder.js";
+export {ownedFor, deckName};
 import {back, go} from "../nav.js";
 
 // ---------- what counts: your copies of a card, any printing (graded ones stay in their slabs: not counted) ----------
 const STOCK_KEY = "cvn.deckStock", FORMAT_KEY = "cvn.deckFormat", VIEW_KEY = "cvn.deckView";
 const readLocal = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
 const keepLocal = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* (storage off: this visit only) */ } };
-// [[product id, copies]]: your copies, with your shop's stock or without
-export function ownedFor(items, withStock) {
-  const n = new Map();
-  for (const x of items) if (!x.grade && !x.grading && (withStock || !x.stock) && x.qty > 0) n.set(x.pid, (n.get(x.pid) || 0) + x.qty);
-  return [...n].sort((a, b) => a[0] - b[0]);
-}
 const ownedKey = owned => owned.map(x => x[0] + ":" + x[1]).join(",");
 function useOwned(withStock) {
   const store = useDb();
@@ -39,8 +35,6 @@ function useDeckList(withStock) {
 
 // ---------- words ----------
 const TODAY = ["Advanced", "Genesys", "Traditional", "OCG", "Speed Duel"], COMMUNITY = ["Common Charity", "Domain", "Trinity"];
-// a deck's name as people say it: "[Official] Speed Duel Starter Decks: ..." without the tag
-export const deckName = t => String(t || "").replace(/^\s*\[[^\]]*\]\s*/, "").replace(/\s{2,}/g, " ").trim() || "Deck";
 // where it placed: 1 -> "1st"; YGOPRODeck's words ("Top 8", "Winner") as they are
 export function placeText(p) {
   const t = String(p == null ? "" : p).trim(), n = +t;
@@ -82,7 +76,7 @@ export function DecksScreen({view}) {
   const [fmt, setFmt] = useState(() => readLocal(FORMAT_KEY, ""));
   const [picking, setPicking] = useState(false);
   const [find, setFind] = useState("");
-  const v = view === "build" || view === "all" ? view : readLocal(VIEW_KEY, "all");
+  const v = view === "build" || view === "all" || view === "builder" ? view : readLocal(VIEW_KEY, "all");
   useEffect(() => keepLocal(VIEW_KEY, v), [v]);
   const st = useDeckList(stock);
   const data = st.data;
@@ -93,14 +87,16 @@ export function DecksScreen({view}) {
   return html`<header class="top"><h1>Decks</h1></header>
     <div class="seg deck-views" role="group" aria-label="Which decks">
       <button type="button" class="chip" aria-pressed=${v === "all"} onClick=${() => go("decks/all")}>Every deck</button>
-      <button type="button" class="chip" aria-pressed=${v === "build"} onClick=${() => go("decks/build")}>What I can build</button></div>
+      <button type="button" class="chip" aria-pressed=${v === "build"} onClick=${() => go("decks/build")}>What I can build</button>
+      <button type="button" class="chip" aria-pressed=${v === "builder"} onClick=${() => go("decks/builder")}>Deck builder</button></div>
     <div class="deck-tools">
       <button type="button" class="chip format-pick" aria-haspopup="dialog" onClick=${() => setPicking(true)} disabled=${!data}>
         <span>${f ? f.name : "Every format"}</span><${Icon} name="down"/></button>
-      <div class="search"><${Icon} name="search"/><input class="input" type="search" placeholder="Find a deck" value=${find}
-        onInput=${e => setFind(e.target.value)} aria-label="Find a deck"/></div></div>
+      ${v !== "builder" ? html`<div class="search"><${Icon} name="search"/><input class="input" type="search" placeholder="Find a deck" value=${find}
+        onInput=${e => setFind(e.target.value)} aria-label="Find a deck"/></div>` : null}</div>
     ${!data ? html`<p class="hint" role="status">${st.error ? (/404|decks\.json/.test(st.error) ? "The deck lists aren't here yet. They come with the nightly card update; open Decks again tomorrow."
         : "The deck lists couldn't load (" + st.error + "). They load again when you reopen Card Vault online.") : "Loading every format's deck lists…"}</p>`
+      : v === "builder" ? html`<${BuilderView} data=${data} f=${f} owned=${st.owned}/>`
       : v === "build" ? html`<${BuildView} data=${data} f=${f} t=${t} owned=${st.owned}/>`
       : html`<${AllView} data=${data} f=${f} t=${t} onPick=${pick}/>`}
     ${data ? html`<div class="deck-foot hint">

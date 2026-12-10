@@ -18,6 +18,7 @@ import {ScansScreen} from "./screens/scans.js";
 import {OpeningScreen} from "./screens/opening.js";
 import {SparesScreen} from "./screens/spares.js";
 import {DecksScreen, DeckScreen} from "./screens/decks.js";
+import {BuiltScreen} from "./screens/builder.js";
 import {PrintScreen} from "./screens/placeholders.js";
 import {ShowScreen} from "./screens/show.js";
 import {WrappedScreen, wrappedYears} from "./screens/wrapped.js";
@@ -31,7 +32,7 @@ const parse = () => {
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", print: "sets", show: "shop", wrapped: "cards"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -46,7 +47,7 @@ function useRoute() {
   useEffect(() => {
     const from = prev.current;
     prev.current = r.page;
-    if (r.page !== "cards" && r.page !== "sets" && !(r.page === "decks" && from === "deck")) window.scrollTo(0, 0);
+    if (r.page !== "cards" && r.page !== "sets" && !(r.page === "decks" && (from === "deck" || from === "built"))) window.scrollTo(0, 0);
   }, [r.page, r.a]);
   return r;
 }
@@ -68,6 +69,7 @@ function Screen({r}) {
     case "spares": return html`<${SparesScreen}/>`;
     case "decks": return html`<${DecksScreen} view=${r.a}/>`;
     case "deck": return html`<${DeckScreen} id=${r.a}/>`;
+    case "built": return html`<${BuiltScreen} id=${r.a} type=${r.q.get("type")}/>`;
     case "print": return html`<${PrintScreen} id=${r.a}/>`;
     case "show": return html`<${ShowScreen}/>`;
     case "wrapped": return html`<${WrappedScreen} year=${r.a}/>`;
