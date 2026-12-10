@@ -485,7 +485,7 @@ def write_index(out_dir, idx):
 
 def tidy_folder(out_dir, idx):
     """Pictures no card uses any more are removed."""
-    used = {v["f"] for v in idx["scans"].values()} | {"index.json", "en.json", CT_FILE}
+    used = {v["f"] for v in idx["scans"].values()} | {"index.json", "en.json", CT_FILE, SETS_FILE}
     removed = 0
     for f in os.listdir(out_dir):
         if f not in used and not f.endswith(".tmp"):
@@ -863,6 +863,17 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
         except (IOError, ValueError) as err:
             ct_line = "CardTrader didn't answer (%s); tried again next run" % err
         write_index(out_dir, idx)
+    # (what's in each set's packs, boxes and decks, for openings: a few sets' Yugipedia pages)
+    sets_line = ""
+    if not stopped:
+        names = set_targets(tcg_file)
+        try:
+            r, np, nd, known = sets_pass(web, names, out_dir)
+            sets_line = "Set breakdowns from Yugipedia: %d read this run (%d with cards per pack, %d with a deck's size); %d of %d sets known" % (r, np, nd, known, len(names))
+        except Blocked as err:
+            stopped = str(err)
+        except (IOError, ValueError) as err:
+            sets_line = "Set breakdowns: Yugipedia didn't answer (%s); tried again next run" % err
     if stopped:
         todo = []
     max_downloads = max(0, max_downloads - en_got)
@@ -945,6 +956,8 @@ def run(market_file=MARKET_FILE, cards_file=CARDS_FILE, out_dir=OUT_DIR, tcg_fil
     if cards is not None:
         write_js(cards_file, c_head, "OCG_CARDS", cards)
     say(ct_line)
+    if sets_line:
+        say(sets_line)
     if misc:
         say(center_pages_line(misc, sum(1 for k in idx["scans"] if k.startswith("center|")) - centers_before))
     if why:
@@ -1139,6 +1152,139 @@ def cardtrader_pass(token, idx, en_products, out_dir, deadline, note):
     finally:
         write_ct(out_dir, data)
     return got, by_number
+
+
+# ------------------------------------------------------------------ what's in each set's packs, boxes and decks
+# Read from each set's Yugipedia page ("Each pack contains 9 cards", "Each Booster Box contains 24 packs", "1
+# Preconstructed Deck of 45 cards", "Each of the 3 preconstructed Decks"), for the new app's openings: how many cards a
+# pack or deck has, so it moves on to the next one by itself, and how many packs a box has. A few sets a night, kept in
+# card-scans/sets.json; looked at again after half a year (a page that said nothing: after a month).
+SETS_FILE = "sets.json"
+SET_READS = 120          # (set pages read a run)
+SET_FRESH_DAYS = 180
+SET_RETRY_DAYS = 30
+NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+                "eleven": 11, "twelve": 12, "fifteen": 15, "eighteen": 18, "twenty": 20, "twenty-four": 24, "thirty-six": 36}
+_NUM = r"(\d{1,3}|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + ")"
+PACK_SIZE = [re.compile(p, re.I) for p in (
+    r"\b(?:each|every|a|one)\s+(?:booster\s+|mega\s+|bonus\s+|premium\s+)?pack\s+(?:of\s+[^.\n]{0,40}?\s+)?(?:contains|includes|has|consists of)\s+" + _NUM + r"\s+cards",
+    r"\b" + _NUM + r"[\s-]+cards?\s+(?:per|in each|in every|in a)\s+(?:booster\s+|mega\s+)?pack",
+    r"\b" + _NUM + r"-card\s+(?:booster\s+|mega\s+|bonus\s+)?packs?",
+    r"\|\s*(?:cards[ _]per[ _]pack|pack[ _]size)\s*=\s*" + _NUM)]
+BOX_SIZE = [re.compile(p, re.I) for p in (
+    r"\b(?:each|every|a|one)\s+(?:booster\s+)?(?:box|display)\s+(?:contains|includes|has|consists of)\s+" + _NUM + r"\s+(?:booster\s+|mega\s+)?packs",
+    r"\b" + _NUM + r"\s+(?:booster\s+|mega\s+)?packs\s+(?:per|in each|in every|in a)\s+(?:booster\s+)?(?:box|display)",
+    r"\|\s*(?:packs[ _]per[ _]box|box[ _]size)\s*=\s*" + _NUM)]
+DECK_SIZE = [re.compile(p, re.I) for p in (
+    r"\bdeck\s+of\s+" + _NUM + r"\s+cards",
+    r"\b" + _NUM + r"[\s-]+card\s+(?:main\s+)?deck\b",
+    r"\bcontains\s+" + _NUM + r"\s+cards\s+in\s+total",
+    r"\b(?:each|every)\s+(?:pre-?constructed\s+)?deck\s+(?:contains|includes|has)\s+" + _NUM + r"\s+cards")]
+DECK_COUNT = re.compile(r"\b(?:each of the\s+)?" + _NUM + r"\s+(?:different\s+|themed\s+)?(?:pre-?constructed\s+|ready-to-play\s+)?decks\b", re.I)
+LOOKS_LIKE_DECKS = re.compile(r"\b(deck|decks)\b", re.I)
+
+
+def _num(t):
+    t = str(t).lower()
+    return NUMBER_WORDS.get(t) if t in NUMBER_WORDS else int(t) if t.isdigit() else None
+
+
+def plain_text(wikitext):
+    """A page's wikitext as words: links as their words, no bold or italics, no references."""
+    t = re.sub(r"<ref[^>]*?/>|<ref[^>]*>.*?</ref>", " ", wikitext or "", flags=re.S | re.I)
+    t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)
+    return re.sub(r"'{2,}", "", t)
+
+
+def read_breakdown(name, wikitext):
+    """What a set's page says is in its packs, boxes and decks: {pack, box, deck, decks} (each a number, or None)."""
+    t = plain_text(wikitext)
+    out = {"pack": None, "box": None, "deck": None, "decks": None}
+    for key, pats, lo, hi in (("pack", PACK_SIZE, 1, 20), ("box", BOX_SIZE, 2, 60)):
+        for pat in pats:
+            m = pat.search(t)
+            n = _num(m.group(1)) if m else None
+            if n and lo <= n <= hi:
+                out[key] = n
+                break
+    # (a deck's size and how many decks: only where it's a deck, or decks, it sells)
+    if LOOKS_LIKE_DECKS.search(name) or re.search(r"pre-?constructed", t, re.I):
+        for pat in DECK_SIZE:
+            m = pat.search(t)
+            n = _num(m.group(1)) if m else None
+            if n and 20 <= n <= 80:
+                out["deck"] = n
+                break
+        m = DECK_COUNT.search(t)
+        n = _num(m.group(1)) if m else None
+        if n and 1 <= n <= 6:
+            out["decks"] = n
+        elif out["deck"]:
+            out["decks"] = 1
+    return out
+
+
+def set_targets(tcg_file):
+    """TCGplayer's sets with sealed product (boxes, packs, decks, tins), newest first: [set name]."""
+    try:
+        _, data = read_js(tcg_file, "TCG_DATA")
+    except (OSError, ValueError):
+        return []
+    groups, have = data.get("groups") or [], set()
+    for row in data.get("products") or []:
+        if isinstance(row, list) and len(row) > 6 and row[6] == 1 and isinstance(row[1], int) and 0 <= row[1] < len(groups):
+            name = str(row[2] or "")
+            if not (SEALED_TOKEN.search(name) and not NOT_TOKEN.search(name)) and not CENTER_NAME.search(name):
+                have.add(row[1])
+    sets = sorted((groups[i] for i in have), key=lambda g: str(g[3] if len(g) > 3 and g[3] else ""), reverse=True)
+    return [str(g[1]) for g in sets if len(g) > 1 and g[1]]
+
+
+def read_sets(out_dir):
+    try:
+        with open(os.path.join(out_dir, SETS_FILE), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        data = {}
+    return {"v": 1, "sets": dict(data.get("sets") or {})}
+
+
+def write_sets(out_dir, data):
+    path = os.path.join(out_dir, SETS_FILE)
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(data, handle, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+
+
+def sets_pass(web, names, out_dir):
+    """Reads more sets' Yugipedia pages for what's in their packs, boxes and decks: (read, with a pack size, with a deck
+    size, known in all)."""
+    data = read_sets(out_dir)
+    due = []
+    for name in names:
+        had = data["sets"].get(name)
+        if not had or days_since(had.get("t")) >= (SET_FRESH_DAYS if any(had.get(k) for k in ("pack", "box", "deck")) else SET_RETRY_DAYS):
+            due.append(name)
+    read = packs = decks = 0
+    try:
+        for name in due[:SET_READS]:
+            if web.time_left() < 60:
+                break
+            j = web.api(action="query", prop="revisions", rvprop="content", rvslots="main", titles=name, redirects="1")
+            pages = (j.get("query") or {}).get("pages") or []
+            page = pages[0] if pages else {}
+            rev = ((page.get("revisions") or [{}])[0]) or {}
+            text = rev.get("content") or ((rev.get("slots") or {}).get("main") or {}).get("content") or ""
+            got = read_breakdown(name, text) if text and not page.get("missing") else {"pack": None, "box": None, "deck": None, "decks": None}
+            got["t"] = today()
+            data["sets"][name] = got
+            read += 1
+            packs += 1 if got["pack"] else 0
+            decks += 1 if got["deck"] else 0
+    finally:
+        write_sets(out_dir, data)
+    known = sum(1 for v in data["sets"].values() if any(v.get(k) for k in ("pack", "box", "deck")))
+    return read, packs, decks, known
 
 
 def fetch_plan(web, plan, idx, out_dir):

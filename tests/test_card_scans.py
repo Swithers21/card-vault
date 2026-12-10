@@ -752,5 +752,101 @@ class CardTraderRequests(unittest.TestCase):
         self.assertNotIn(TOKEN, str(err.exception))
 
 
+# ------------------------------------------------------------------ what's in each set's packs, boxes and decks
+SET_PAGES = {
+    "Battles of Legend: Monster Mayhem": "'''Battles of Legend: Monster Mayhem''' is a [[booster pack]].\n==Breakdown==\nEach pack contains 5 cards: 1 [[Secret Rare]].\nEach Booster Box contains 24 packs.",
+    "Structure Deck: Blue-Eyes White Destiny": "==Breakdown==\nIn the TCG, each Structure Deck contains:\n* 1 Preconstructed Deck of 46 cards\n* 2 [[Ultra Rare]]s",
+    "Legendary Decks II": "The set contains:\n* 3 preconstructed Decks\nEach of the 3 preconstructed Decks include the following:\n* 43-card Deck",
+}
+SET_TCG = {"groups": [[1, "Battles of Legend: Monster Mayhem", "BLMM", "2025-06-13"], [2, "Structure Deck: Blue-Eyes White Destiny", "SDWD", "2025-01-10"],
+                      [3, "Old Set", "OLD", "2010-01-01"], [4, "Judge Promotional Cards", "", "2019-01-01"], [5, "Legendary Decks II", "LDK2", "2016-10-07"],
+                      [6, "Cards Only Set", "COS", "2024-01-01"]],
+           "rarities": ["Common", ""],
+           "products": [[1, 0, "Battles of Legend: Monster Mayhem Booster Box", "", 1, [], 1], [2, 0, "Battles of Legend: Monster Mayhem Booster Pack", "", 1, [], 1],
+                        [3, 1, "Structure Deck: Blue-Eyes White Destiny", "", 1, [], 1], [4, 2, "Old Set Booster Pack", "", 1, [], 1],
+                        [5, 3, "Official Judge Field Center Token: Ash Blossom", "", 1, [], 1, 1], [6, 4, "Legendary Decks II", "", 1, [], 1],
+                        [7, 5, "Some Card", "COS-EN001", 0, []]]}
+
+
+class SetBreakdowns(Job):
+    def setUp(self):
+        super().setUp()
+        self.yp.galleries.update({k: ([], v) for k, v in SET_PAGES.items()})
+        self.write(self.tcg, "TCG_DATA", SET_TCG)
+
+    def sets(self):
+        with open(os.path.join(self.out, "sets.json")) as f:
+            return json.load(f)["sets"]
+
+    def asked(self, start=0):
+        return [urllib.parse.parse_qs(urllib.parse.urlsplit(u).query).get("titles", [""])[0] for u in self.yp.calls[start:] if "prop=revisions" in u]
+
+    def test_whats_in_each_sets_packs_boxes_and_decks(self):
+        self.run_job()
+        got = self.sets()
+        # (each set with sealed product, newest first; not a set of single cards, not field center cards)
+        self.assertEqual(sorted(got), ["Battles of Legend: Monster Mayhem", "Legendary Decks II", "Old Set", "Structure Deck: Blue-Eyes White Destiny"])
+        self.assertEqual(self.asked()[:4], ["Battles of Legend: Monster Mayhem", "Structure Deck: Blue-Eyes White Destiny", "Legendary Decks II", "Old Set"])
+        strip = lambda v: {k: v[k] for k in ("pack", "box", "deck", "decks")}
+        self.assertEqual(strip(got["Battles of Legend: Monster Mayhem"]), {"pack": 5, "box": 24, "deck": None, "decks": None})
+        self.assertEqual(strip(got["Structure Deck: Blue-Eyes White Destiny"]), {"pack": None, "box": None, "deck": 46, "decks": 1})
+        self.assertEqual(strip(got["Legendary Decks II"]), {"pack": None, "box": None, "deck": 43, "decks": 3})
+        self.assertEqual(strip(got["Old Set"]), {"pack": None, "box": None, "deck": None, "decks": None})
+        line = next(l for l in self.quiet if l.startswith("Set breakdowns"))
+        self.assertEqual(line, "Set breakdowns from Yugipedia: 4 read this run (1 with cards per pack, 2 with a deck's size); 3 of 4 sets known")
+        # (the next run: none read again; a page that said nothing, after a month; one that did, after half a year)
+        before = len(self.yp.calls)
+        self.run_job()
+        self.assertEqual(self.asked(before), [])
+        data = {"v": 1, "sets": self.sets()}
+        data["sets"]["Old Set"]["t"] = "2000-01-01"
+        with open(os.path.join(self.out, "sets.json"), "w") as f:
+            json.dump(data, f)
+        before = len(self.yp.calls)
+        self.run_job()
+        self.assertEqual(self.asked(before), ["Old Set"])
+
+    def test_a_few_sets_a_night(self):
+        with mock.patch.object(cs, "SET_READS", 2):
+            self.run_job()
+            self.assertEqual(sorted(self.sets()), ["Battles of Legend: Monster Mayhem", "Structure Deck: Blue-Eyes White Destiny"])
+            self.run_job()
+        self.assertEqual(len(self.sets()), 4)
+
+    def test_the_words_it_reads(self):
+        read = cs.read_breakdown
+        self.assertEqual(read("Rarity Collection", "Each [[Booster Pack]] contains nine cards. 24 packs per box.")["pack"], 9)
+        self.assertEqual(read("Rarity Collection", "Each [[Booster Pack]] contains nine cards. 24 packs per box.")["box"], 24)
+        self.assertEqual(read("Chaos Origins", "This set contains 100 cards in total. Each 9-card pack has ...")["pack"], 9)
+        # (a booster set's size is never taken for a deck's)
+        self.assertIsNone(read("Chaos Origins", "This set contains 100 cards in total.")["deck"])
+        self.assertEqual(read("Structure Deck: Yugi", "Each Structure Deck: Yugi contains 56 cards in total.")["deck"], 56)
+        # (numbers out of reason: not taken)
+        self.assertIsNone(read("Odd", "Each pack contains 95 cards.")["pack"])
+
+
+for _name in [n for n in dir(Job) if n.startswith("test_") and n not in SetBreakdowns.__dict__]:
+    setattr(SetBreakdowns, _name, None)
+
+
+class PackSizesFile(unittest.TestCase):
+    def test_packs_json_and_its_stamp(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "next", "tools"))
+        import build_packs
+        data = build_packs.build({"sets": {"Battles of Legend: Monster Mayhem": {"pack": 5, "box": 24, "deck": None, "decks": None, "t": "x"},
+                                           "Structure Deck: X": {"pack": None, "box": None, "deck": 46, "decks": 1},
+                                           "Nothing Known": {"pack": None, "box": None, "deck": None, "decks": None},
+                                           "Odd": {"pack": 500, "box": True, "deck": "x", "decks": 99}}})
+        self.assertEqual(data, {"format": 1, "sets": {"Battles of Legend: Monster Mayhem": [5, 24, 0, 0], "Structure Deck: X": [0, 0, 46, 1]}})
+        out = tempfile.mkdtemp()
+        with open(os.path.join(out, "version.json"), "w") as f:
+            json.dump({"catalog": "a"}, f)
+        stamp = build_packs.write(out, data)
+        with open(os.path.join(out, "version.json")) as f:
+            self.assertEqual(json.load(f), {"catalog": "a", "packs": stamp})
+        with open(os.path.join(out, "packs.json")) as f:
+            self.assertEqual(json.load(f), data)
+
+
 if __name__ == "__main__":
     unittest.main()
