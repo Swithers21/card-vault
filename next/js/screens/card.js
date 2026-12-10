@@ -103,7 +103,7 @@ export function CardScreen({id, item}) {
 
 // ---------- moving copies to another place: some of them (the rest stay) or all; onto a copy just like them that's
 // already there, else a copy of their own ----------
-const placeKey = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+export const placeKey = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
 const sameCopy = (a, b) => a.pid === b.pid && (a.ed || "") === (b.ed || "") && a.cond === b.cond && (a.paid ?? null) === (b.paid ?? null)
   && !!a.stock === !!b.stock && (a.print || "") === (b.print || "") && JSON.stringify(a.grade || null) === JSON.stringify(b.grade || null) && !a.grading && !b.grading;
 // n of copy c to place `to`: undoes itself

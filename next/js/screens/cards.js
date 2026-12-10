@@ -1,9 +1,12 @@
 // Cards: your collection. What it's worth now and this week, your best card in its slab, then every card: in order of
 // value, set, name, when you added it, how many you have, where it's kept, rarity (the rarest first) or language. By
 // set, by how many, by rarity and by language, under headings that fold away. Tap the order you're in again to turn it
-// round. Filters narrow down what's shown, whatever the order (filters.js).
-import {html, useState, useMemo, useEffect, Icon, Sleeve, Spark, CardGrid, money, moneyBig, signed, plural, cleanName, shortRarity, tileSub, today} from "../ui.js";
-import {useDb, noteWorth, setSetting} from "../store.js";
+// round. Filters narrow down what's shown, whatever the order (filters.js). Move cards: tap the ones to move, how many
+// of each on the card, then where they all go.
+import {html, useState, useMemo, useEffect, Icon, Sleeve, Spark, CardGrid, money, moneyBig, signed, plural, cleanName, shortRarity, tileSub, today, toast} from "../ui.js";
+import {db as store, useDb, noteWorth, setSetting} from "../store.js";
+import {moveCopies, placeKey} from "./card.js";
+import {PlacePicker} from "./add.js";
 import {WrappedBanner} from "./wrapped.js";
 import {useProducts, priceOf, copyValue, condFactor, useDataInfo, bySet, setOf, setDateOf, inSet, rarityRank} from "../data.js";
 import {go} from "../nav.js";
@@ -108,6 +111,9 @@ export function CardsScreen() {
   const [find, setFind] = useState(null);
   const [filtering, setFiltering] = useState(false);
   const [sorting, setSorting] = useState(false);
+  // (moving cards: the ones picked, {copy id: how many}, or null when not picking; then where to, in a sheet)
+  const [picked, setPicked] = useState(null);
+  const [sending, setSending] = useState(false);
   const filter = db.settings.cardsFilter || {}, nFilters = filterCount(filter), setFilter = v => setSetting("cardsFilter", filterCount(v) ? v : null);
   const worth = useMemo(() => {
     let now = 0, week = 0, weekKnown = 0, copies = 0, best = null;
@@ -136,6 +142,12 @@ export function CardsScreen() {
   const words = SORTS.find(s => s[0] === sort);
   const [folded, setFolded] = useFolded();
   const named = shown.groups.filter(g => g.name), allFolded = named.length > 0 && named.every(g => folded[g.key]);
+  // (the ones that can move: not away at a grading company)
+  const movable = useMemo(() => shown.groups.flatMap(g => g.items).filter(o => o.p && !o.item.grading), [shown]);
+  const allPicked = !!picked && movable.length > 0 && movable.every(o => picked[o.item.id]);
+  const nPicked = picked ? owned.reduce((t, o) => t + (picked[o.item.id] ? Math.min(picked[o.item.id], o.item.qty) : 0), 0) : 0;
+  const pickAll = on => setPicked(Object.assign({}, picked, Object.fromEntries(movable.map(o => [o.item.id, on ? o.item.qty : 0]))));
+  const tile = o => picked ? html`<${PickTile} o=${o} n=${picked[o.item.id] || 0} onPick=${n => setPicked(Object.assign({}, picked, {[o.item.id]: n}))}/>` : html`<${Tile} o=${o}/>`;
 
   const sync = useSync();
   const head = html`<header class="top"><h1>Collection</h1>
@@ -164,19 +176,80 @@ export function CardsScreen() {
       <button type="button" class="chip sort-btn" aria-haspopup="dialog" onClick=${() => setSorting(true)}
         aria-label=${"Sort: " + words[1] + ", " + (rev ? words[3] : words[2]).toLowerCase()}><${Icon} name="sort"/>Sort: ${words[1]}</button>
       <button type="button" class="chip filter-btn" aria-pressed=${nFilters > 0} aria-haspopup="dialog" onClick=${() => setFiltering(true)}><${Icon} name="filter"/>Filter${nFilters ? html`<span class="chip-n">${nFilters}</span>` : null}</button>
+      <button type="button" class="chip move-btn" aria-pressed=${!!picked} onClick=${() => setPicked(picked ? null : {})}><${Icon} name="move"/>Move cards</button>
       ${activeChips(filter).map(([label, without]) => html`<button type="button" class="chip chip-off" key=${label} onClick=${() => setFilter(without)} aria-label=${"Stop filtering by " + label}>${label}<${Icon} name="close"/></button>`)}
       ${nFilters > 1 ? html`<button class="link" type="button" onClick=${() => setFilter(null)}>Clear filters</button>` : null}
     </div>
     ${nFilters ? html`<p class="hint filter-sum" aria-live="polite">Showing ${plural(filtered.reduce((t, o) => t + o.item.qty, 0), "card")} of ${plural(worth.copies, "card")}, worth ${moneyBig(filtered.reduce((t, o) => t + o.total, 0))}</p>` : null}
+    ${picked ? html`<div class="pick-line"><p class="hint">Tap the cards to move. Set how many of each on the card, then choose where they go.</p>
+      ${movable.length ? html`<button class="link" type="button" onClick=${() => pickAll(!allPicked)}>${allPicked ? "Unpick all" : "Pick all " + (find || nFilters ? "shown" : "")}</button>` : null}</div>` : null}
     <div class="order-line"><p class="hint" aria-live="polite">${rev ? words[3] : words[2]}</p>
       ${named.length > 1 ? html`<button class="link" type="button" onClick=${() => setFolded(named.map(g => g.key), !allFolded)}>${allFolded ? "Open all" : "Fold all"}</button>` : null}</div>
     ${shown.groups.length ? shown.groups.map(g => { const shut = g.name && folded[g.key]; return html`<section class="card-group" key=${g.key}>
           ${g.name ? html`<button type="button" class="group-h group-toggle" aria-expanded=${!shut} onClick=${() => setFolded(g.key, !shut)}>
             <h2>${g.name}</h2><span class="hint">${plural(g.items.reduce((t, o) => t + o.item.qty, 0), "card")} · ${moneyBig(g.items.reduce((t, o) => t + o.total, 0))}</span><${Icon} name="chevron"/></button>` : null}
-          ${shut ? null : html`<${CardGrid} items=${g.items} keyOf=${o => o.item.id} renderItem=${o => html`<${Tile} o=${o}/>`}/>`}</section>`; })
+          ${shut ? null : html`<${CardGrid} items=${g.items} keyOf=${o => o.item.id} renderItem=${tile}/>`}</section>`; })
       : html`<p class="hint">${find ? "No cards match “" + find + "”" + (nFilters ? " with these filters." : ".") : "No cards match these filters."}</p>`}
     ${filtering ? html`<${FilterSheet} list=${owned} value=${filter} onChange=${setFilter} onClose=${() => setFiltering(false)}/>` : null}
-    ${sorting ? html`<${SortSheet} sort=${sort} rev=${rev} onPick=${pick} onClose=${() => setSorting(false)}/>` : null}`;
+    ${sorting ? html`<${SortSheet} sort=${sort} rev=${rev} onPick=${pick} onClose=${() => setSorting(false)}/>` : null}
+    ${picked ? html`<div class="pick-room"></div><div class="pick-bar" role="region" aria-label="Moving cards">
+        <p aria-live="polite">${nPicked ? plural(nPicked, "card") + " picked" : "Tap the cards to move"}</p>
+        <button class="btn btn-quiet" type="button" onClick=${() => setPicked(null)}>Cancel</button>
+        <button class="btn btn-ink" type="button" disabled=${!nPicked} onClick=${() => setSending(true)}>Choose where they go</button></div>` : null}
+    ${sending && picked ? html`<${MoveManySheet} owned=${owned} picked=${picked} onClose=${() => setSending(false)} onMoved=${() => { setSending(false); setPicked(null); }}/>` : null}`;
+}
+
+// a card while picking ones to move: tap it to pick all its copies (or to unpick it); how many on top of it
+function PickTile({o, n, onPick}) {
+  const {item, p, value} = o;
+  const away = !!item.grading, on = n > 0;
+  const name = p ? cleanName(p.name) : "…";
+  return html`<div class="tile pick-tile" data-picked=${on}>
+    <button type="button" class="pick-hit" aria-pressed=${on} disabled=${away || !p} onClick=${() => onPick(on ? 0 : item.qty)}
+      aria-label=${(on ? "Unpick " : "Pick ") + name + (item.place ? ", in " + item.place : "") + (away ? ", away being graded" : "")}>
+      <${Sleeve} p=${p} qty=${on ? 0 : item.qty}/>
+      <div class="tile-meta"><div class="tile-name">${name}</div>
+        <div class="tile-sub">${away ? "Away being graded" : item.place || "No place"}</div><div class="tile-price">${value != null ? money(value) : ""}</div></div>
+      <span class="pick-tick" aria-hidden="true">${on ? "✓" : ""}</span></button>
+    ${on && item.qty > 1 ? html`<div class="pick-count"><div class="stepper stepper-s">
+        <button type="button" aria-label=${"One fewer " + name} disabled=${n <= 1} onClick=${() => onPick(n - 1)}>−</button>
+        <output aria-live="polite" aria-label=${"Moving " + n + " of " + item.qty + " " + name}>${n}<small>/${item.qty}</small></output>
+        <button type="button" aria-label=${"One more " + name} disabled=${n >= item.qty} onClick=${() => onPick(n + 1)}>+</button></div></div>` : null}
+  </div>`;
+}
+
+// where the picked cards go: one place for all of them; any already there stay put. Undone in one tap.
+function MoveManySheet({owned, picked, onClose, onMoved}) {
+  const [to, setTo] = useState("");
+  const list = owned.filter(o => picked[o.item.id] && !o.item.grading).map(o => ({o, n: Math.min(picked[o.item.id], o.item.qty)}));
+  const total = list.reduce((t, x) => t + x.n, 0);
+  const from = new Map();
+  for (const x of list) { const k = (x.o.item.place || "").trim() || "No place"; from.set(k, (from.get(k) || 0) + x.n); }
+  const key = placeKey(to);
+  const there = key ? list.filter(x => placeKey(x.o.item.place) === key).reduce((t, x) => t + x.n, 0) : 0;
+  const going = total - there;
+  const ok = !!key && going > 0;
+  const move = () => {
+    if (!ok) return;
+    const undos = [];
+    for (const x of list) {
+      // (as it is now: a card moved before it may have joined it)
+      const c = store.items.find(i => i.id === x.o.item.id);
+      if (!c || c.grading || placeKey(c.place) === key) continue;
+      undos.push(moveCopies(c, Math.min(x.n, c.qty), to));
+    }
+    toast("Moved " + plural(going, "card") + " to " + to.trim(), () => undos.reverse().forEach(u => u()));
+    onMoved();
+  };
+  return html`<div class="scrim" onClick=${onClose}></div>
+    <div class="sheet move-sheet" role="dialog" aria-modal="true" aria-labelledby="moveManyTitle">
+      <div class="grabber"></div>
+      <div class="sheet-head"><h2 id="moveManyTitle">Move ${plural(total, "card")}</h2><button class="icon-btn" type="button" onClick=${onClose} aria-label="Close"><${Icon} name="close"/></button></div>
+      <p class="hint" style="margin-top:0">From ${[...from].map(([k, n]) => k + " (" + n + ")").join(", ")}</p>
+      <${PlacePicker} value=${to} onChange=${setTo} label="Move to" placeholder="Like Deck box"/>
+      ${there ? html`<p class="hint">${going ? plural(there, "card") + (there === 1 ? " is" : " are") + " already in " + to.trim() + (there === 1 ? ", so it stays put." : ", so they stay put.") : "They're all in " + to.trim() + " already."}</p>` : null}
+      <button class="btn btn-ink btn-block" type="button" disabled=${!ok} onClick=${move}>${ok ? "Move " + plural(going, "card") + " to " + to.trim() : key ? "They're already there" : "Choose where they go"}</button>
+    </div>`;
 }
 
 // the orders to choose from, in a sheet like the filters': each with what it shows first; then which end first
