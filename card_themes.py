@@ -33,6 +33,9 @@ QUOTED = re.compile(r'"([^"\n]{2,60})"')
 TREATED = re.compile(r'(?:always\s+)?treated\s+as\s+(?:an?\s+)?"([^"\n]{2,60})"', re.I)
 SKIP_FRAMES = {"skill", "token"}
 EXTRA_FRAMES = {"fusion", "synchro", "xyz", "link", "fusion_pendulum", "synchro_pendulum", "xyz_pendulum"}
+# (cards out in the TCG from this day on: newer than Claude knows (its reliable knowledge runs to June 2026), so the new
+# Card Vault's deck builder sends their text along when it asks Claude to build a deck with them)
+NEW_SINCE = os.environ.get("CARDVAULT_TEXTS_SINCE", "2026-06-01")
 
 
 def say(text):
@@ -94,7 +97,8 @@ def playable(card):
 def build(cards, archetypes):
     """The website's index: {v, generated, terms, arch, cards}. terms: every archetype and every name a card's text
     quotes that is a card or an archetype; cards: [name, archetype (term index or -1), [quoted terms], [treated as terms],
-    kind (m monster, e Extra Deck, s spell, t trap)]."""
+    kind (m monster, e Extra Deck, s spell, t trap)]; texts: {name: its text} for the cards first out in the TCG on or
+    after NEW_SINCE."""
     cards = [c for c in cards if isinstance(c, dict) and playable(c)]
     names = {str(c["name"]).strip() for c in cards}
     arch_names = {str(a).strip() for a in archetypes if str(a).strip()} | {str(c.get("archetype") or "").strip() for c in cards if c.get("archetype")}
@@ -109,7 +113,7 @@ def build(cards, archetypes):
 
     for a in sorted(arch_names, key=str.lower):
         term(a)
-    out = []
+    out, texts = [], {}
     for c in sorted(cards, key=lambda x: str(x["name"]).lower()):
         name = str(c["name"]).strip()
         desc = str(c.get("desc") or "")
@@ -128,7 +132,9 @@ def build(cards, archetypes):
                 treated.append(term(hit))
         refs = [r for r in refs if r not in treated]
         out.append([name, term(arch) if arch else -1, refs, treated, kind_of(c)])
-    return {"v": FORMAT, "generated": now_iso(), "terms": terms, "arch": sorted(index[a] for a in arch_names), "cards": out}
+        if desc.strip() and str(misc.get("tcg_date") or "") >= NEW_SINCE:
+            texts[name] = desc.strip()[:1500]
+    return {"v": FORMAT, "generated": now_iso(), "terms": terms, "arch": sorted(index[a] for a in arch_names), "cards": out, "texts": texts}
 
 
 def write(path, data):

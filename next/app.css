@@ -848,3 +848,20 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .pick-bar p{flex:1;margin:0;font:600 .95rem/1.2 var(--sans);min-width:0}
 .pick-bar .btn{white-space:nowrap}
 @media (min-width:900px){.pick-bar{left:88px;bottom:0}}
+/* (the deck builder: your best decks, and Claude's) */
+.builder-for{margin:4px 0 14px}
+.ai-head{margin-top:26px}
+.ai-box{display:grid;gap:12px;padding:16px;border:1px solid var(--hair);border-radius:16px;background:var(--case)}
+.ai-box > p{margin:0}
+.ai-box .field{margin:0}
+.ai-busy{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.ai-err{margin:0;padding:10px 12px;border-radius:10px;background:var(--case-2);font:500 .92rem/1.35 var(--sans)}
+.ai-last{border-top:1px solid var(--hair);padding-top:12px}
+.ai-strategy{font:500 1rem/1.45 var(--sans);margin:0 0 8px}
+.ai-howto{margin:0 0 6px;line-height:1.5;white-space:pre-line}
+.ai-notes{margin:0 0 10px;padding-left:1.2em;line-height:1.45}
+.ai-notes li{margin:2px 0}
+.builder-around{margin:0 0 12px}
+.built-around{color:var(--ink);font-weight:600}
+.tile-around{color:var(--ink);font-weight:600}
+.ai-budget{margin:-4px 0 0}

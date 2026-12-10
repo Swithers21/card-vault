@@ -79,6 +79,27 @@ export async function deckFor(key, owned) {
   if (r) keep(r.cards.map(c => c.p).filter(Boolean));
   return r;
 }
+// the deck builder (worker.js: build, aiBrief, checkDeck): the best decks your cards make in format f (one deck type's,
+// card by card, with type); what Claude needs to build one; a deck Claude built, held against your cards and the limits
+async function deckAsk(what, args) {
+  await ready;
+  if (!info.ready) throw new Error(info.error || "no card data yet");
+  const r = await ask(what, args);
+  for (const d of r ? [r.deck, r].filter(Boolean) : []) for (const l of [d.main, d.extra, d.side, d.missing]) if (Array.isArray(l)) keep(l.map(c => c.p).filter(Boolean));
+  return r;
+}
+// (around: the product ids you're building around, a checklist's: the chibi cards say)
+export const buildDecks = (f, owned, type, around) => deckAsk("build", {f, owned, type, around});
+export const aiBrief = (f, owned, around, wish) => deckAsk("aiBrief", {f, owned, around, wish});
+export const checkDeck = (f, owned, deck, around) => deckAsk("checkDeck", Object.assign({}, deck, {f, owned, around}));
+// your copies by card, for decks: [[product id, copies]] (your shop's stock too, or not; graded ones stay in their slabs)
+export function ownedFor(items, withStock) {
+  const n = new Map();
+  for (const x of items) if (!x.grade && !x.grading && (withStock || !x.stock) && x.qty > 0) n.set(x.pid, (n.get(x.pid) || 0) + x.qty);
+  return [...n].sort((a, b) => a[0] - b[0]);
+}
+// a deck's name as people say it: "[Official] Speed Duel Starter Decks: ..." without the tag
+export const deckName = t => String(t || "").replace(/^\s*\[[^\]]*\]\s*/, "").replace(/\s{2,}/g, " ").trim() || "Deck";
 // the tournament decks a card is played in, and how many of it you have (worker.js: decksWith)
 export async function decksWith(id, owned) { await ready; if (!info.ready) throw new Error(info.error || "no card data yet"); return ask("decksWith", {id, owned}); }
 // every card number there is, once each (worker.js: codes); kept after the first ask

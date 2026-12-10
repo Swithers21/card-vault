@@ -60,15 +60,19 @@ async function load({known}) {
   let v = null;
   try { v = await getJSON("version.json"); } catch (e) { v = known || null; }   // (offline: the last copy kept)
   if (!v) throw new Error("No card data yet");
-  const [cat, pr, ocg, ocgPr, scans, packs] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices),
+  const [cat, pr, ocg, ocgPr, scans, packs, ban] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices),
     // (the Japanese and Korean cards and their prices, and the scans of English tokens and field center cards: without
     // them if they don't come)
     v.ocg ? getJSON("ocg.json", v.ocg).catch(() => null) : null, v.ocg && v.ocgPrices ? getJSON("ocg-prices.json", v.ocgPrices).catch(() => null) : null,
     v.scans ? getJSON("scans.json", v.scans).catch(() => null) : null,
     // (what's in each set's packs, boxes and decks, for openings)
-    v.packs ? getJSON("packs.json", v.packs).catch(() => null) : null]);
+    v.packs ? getJSON("packs.json", v.packs).catch(() => null) : null,
+    // (the Forbidden & Limited lists, for the deck builder)
+    v.banlist ? getJSON("banlist.json", v.banlist).catch(() => null) : null]);
   PACKS = new Map(Object.entries((packs && packs.sets) || {}).map(([k, row]) => [k.toLowerCase(), row]));
-  C = cat; SETS = null; MARKET = null; VERSION = v; DECKS = null; decksP = null; EDS = pr.editions.slice(); HISTORY = pr.history || {}; GENERATED = pr.generated;
+  BAN = ban && ban.tcg && Object.keys(ban.tcg).length ? {checked: String(ban.checked || ""), names: {tcg: ban.tcg, ocg: ban.ocg || {}},
+    tcg: new Map(Object.entries(ban.tcg).map(([k, n]) => [deckKey(k), n])), ocg: new Map(Object.entries(ban.ocg || {}).map(([k, n]) => [deckKey(k), n]))} : null;
+  C = cat; SETS = null; MARKET = null; VERSION = v; DECKS = null; decksP = null; THEMES = null; themesP = null; EDS = pr.editions.slice(); HISTORY = pr.history || {}; GENERATED = pr.generated;
   P = new Map();
   pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
   LANG = new Uint8Array(C.cards.id.length); JA = []; PIC = [];
@@ -401,7 +405,7 @@ function loadDecks() {
         main: d[7], extra: Array.isArray(d[8]) ? d[8] : []});
       f.n++;
     }
-    DECKS = {generated: String(raw.generated || ""), names: raw.names.map(String), groups: raw.names.map(nm => at.get(deckKey(nm)) || []), formats, decks, keys, cheap: new Map()};
+    DECKS = {generated: String(raw.generated || ""), names: raw.names.map(String), groups: raw.names.map(nm => at.get(deckKey(nm)) || []), formats, decks, keys, cheap: new Map(), at};
     return DECKS;
   }).catch(e => { decksP = null; throw e; });
   return decksP;
@@ -458,6 +462,149 @@ function deckStatus(D, d, have) {
 }
 const deckHead = d => ({i: d.i, key: d.key, f: d.f, type: d.type, event: d.event, place: d.place, date: d.date, src: d.src, ref: d.ref});
 
+// ---------- the deck builder: the best decks your cards make in a format, and checking one Claude builds ----------
+let BAN = null;   // today's Forbidden & Limited lists (banlist.json): {checked, names: {tcg, ocg}, tcg, ocg: card's key -> copies allowed}
+const BAN_OF = {Advanced: "tcg", Traditional: "trad", OCG: "ocg"};
+const BAN_WORD = ["Forbidden", "Limited", "Semi-Limited"];
+const typeKey = t => String(t || "").replace(/^\s*\[[^\]]*\]\s*/, "").replace(/\s{2,}/g, " ").trim().toLowerCase() || "deck";
+const banFor = F => BAN && BAN_OF[F.name] ? BAN_OF[F.name] : null;
+// copies of a card a deck can play in a format: today's ban list where the format follows it (Traditional: Forbidden
+// cards at 1), else as many as the format's tournament decks play (3 when none plays it); {n, why} why it's fewer than 3
+function allowed(F, name, seenMax) {
+  const which = banFor(F);
+  if (which) {
+    const n = (which === "ocg" ? BAN.ocg : BAN.tcg).get(deckKey(name));
+    if (n == null) return {n: 3};
+    return which === "trad" ? {n: Math.max(1, n), why: n ? BAN_WORD[n] : "Forbidden in Advanced, Limited in Traditional"} : {n, why: BAN_WORD[n]};
+  }
+  return seenMax != null && seenMax < 3 ? {n: seenMax, why: "played at most " + seenMax + " in " + F.name + " decks"} : {n: 3};
+}
+// a format's decks, and each card in them: {pool, seen: card -> {lists (decks playing it), max (copies), extra}}
+// (types: how many deck types play it; a staple is a card more than one deck type plays, like a hand trap)
+function formatStats(D, f) {
+  const pool = D.decks.filter(d => d.f === f), seen = new Map();
+  for (const d of pool) for (const [list, ex] of [[d.main, false], [d.extra, true]]) for (let i = 0; i + 1 < list.length; i += 2) {
+    const n = list[i], k = list[i + 1], x = seen.get(n) || {lists: 0, max: 0, extra: ex, of: new Set()};
+    x.lists++; x.max = Math.max(x.max, k); x.of.add(typeKey(d.type)); seen.set(n, x);
+  }
+  for (const x of seen.values()) x.types = x.of.size;
+  return {pool, seen};
+}
+const haveOf = (D, have, n) => { let h = 0; for (const g of D.groups[n] || []) h += have.get(g) || 0; return h; };
+// your printing of each card to show (the one you have most of): group -> [product id, copies]
+function ownedPids(owned) {
+  const m = new Map();
+  for (const [pid, q] of owned || []) {
+    const r = byId.get(+pid);
+    if (r == null || !(q > 0)) continue;
+    const g = groupOf[C.cards.name[r]], b = m.get(g);
+    if (!b || q > b[1]) m.set(g, [+pid, q]);
+  }
+  return m;
+}
+// one deck type's lists made from your cards. Its usual list: the cards most of its lists play, at the copies they
+// usually play, to 40 (and 15 in the Extra Deck). Yours: each of those you have, up to the usual copies; then, short
+// of 40, more copies of its cards you have (up to the most a list plays), then the format's most played cards you
+// have (staples). {type, key, lists, need (the usual list's cards), have (of them yours), main, extra (card -> {k, from}),
+// size, extraSize, missing}
+function buildType(D, F, stats, lists, have, aroundG) {
+  const total = lists.length, use = new Map(), LIM = {main: 40, extra: 15};
+  for (const d of lists) for (const [list, ex] of [[d.main, false], [d.extra, true]]) for (let i = 0; i + 1 < list.length; i += 2) {
+    const n = list[i], k = list[i + 1], u = use.get(n) || {in: 0, copies: 0, max: 0, extra: ex};
+    u.in++; u.copies += k; u.max = Math.max(u.max, k); use.set(n, u);
+  }
+  const order = [...use].sort((a, b) => b[1].in - a[1].in || b[1].copies - a[1].copies || a[0] - b[0]);
+  const cap = n => allowed(F, D.names[n], (stats.seen.get(n) || {}).max).n;
+  const partOf = u => u.extra ? "extra" : "main";
+  const usual = {main: [], extra: []}, usualN = {main: 0, extra: 0};
+  for (const [n, u] of order) {
+    const part = partOf(u), t = Math.min(cap(n), Math.max(1, Math.round(u.copies / u.in)), LIM[part] - usualN[part]);
+    if (t > 0) { usual[part].push({n, t, rate: u.in / total}); usualN[part] += t; }
+  }
+  const deck = {main: new Map(), extra: new Map()}, got = {main: 0, extra: 0};
+  let need = 0, mine = 0;
+  for (const part of ["main", "extra"]) for (const c of usual[part]) {
+    const h = Math.min(haveOf(D, have, c.n), c.t);
+    need += c.t; mine += h;
+    if (h) { deck[part].set(c.n, {k: h, from: "usual"}); got[part] += h; }
+  }
+  const add = (part, n, upto, from) => {
+    const cur = deck[part].get(n), k0 = cur ? cur.k : 0, more = Math.min(upto - k0, haveOf(D, have, n) - k0, LIM[part] - got[part]);
+    if (more > 0) { deck[part].set(n, {k: k0 + more, from: cur ? cur.from : from}); got[part] += more; }
+  };
+  for (const part of ["main", "extra"]) {
+    for (const [n, u] of order) if (got[part] < LIM[part] && partOf(u) === part) add(part, n, Math.min(cap(n), u.max), "usual");
+    if (got[part] >= LIM[part]) continue;
+    // (the format's staples: cards more than one deck type plays; in the Extra Deck only ones a good share of every deck plays)
+    const staples = [...stats.seen].filter(([n, x]) => partOf(x) === part && !use.has(n) && x.types > 1 && (part === "main" || x.lists >= stats.pool.length * 0.15))
+      .sort((a, b) => b[1].lists - a[1].lists || a[0] - b[0]);
+    for (const [n, x] of staples) { if (got[part] >= LIM[part]) break; add(part, n, Math.min(cap(n), x.max), "staple"); }
+  }
+  const missing = [];
+  for (const part of ["main", "extra"]) for (const c of usual[part]) {
+    const h = Math.min(haveOf(D, have, c.n), c.t);
+    if (h < c.t) missing.push({n: c.n, k: c.t - h, t: c.t, have: h, rate: c.rate, extra: part === "extra"});
+  }
+  const named = l => l.map(c => [D.names[c.n], c.t]);
+  // (the cards you're building around it plays: how many different ones)
+  let aroundUsed = 0;
+  if (aroundG && aroundG.size) for (const m of [deck.main, deck.extra]) for (const n of m.keys()) if ((D.groups[n] || []).some(g => aroundG.has(g))) aroundUsed++;
+  return {type: lists[0].type, key: typeKey(lists[0].type), lists: total, need, have: mine, main: deck.main, extra: deck.extra, size: got.main, extraSize: got.extra, missing,
+    usual: {main: named(usual.main), extra: named(usual.extra)}, aroundUsed};
+}
+const buildHead = b => ({type: b.type, key: b.key, lists: b.lists, need: b.need, have: b.have, size: b.size, extraSize: b.extraSize, aroundUsed: b.aroundUsed || 0});
+// a built deck card by card, with pictures (your printing, else its cheapest), and what would make it more like the lists
+function buildDetail(D, b, pids, aroundG) {
+  const pic = n => {
+    let best = null;
+    // (a card you're building around: that printing, the chibi one say)
+    for (const g of D.groups[n] || []) { const x = aroundG && aroundG.get(g); if (x && (!best || x[1] > best[1])) best = x; }
+    if (best && byId.has(best[0])) return product(byId.get(best[0]));
+    for (const g of D.groups[n] || []) { const x = pids.get(g); if (x && (!best || x[1] > best[1])) best = x; }
+    if (best && byId.has(best[0])) return product(byId.get(best[0]));
+    const ch = (D.groups[n] || []).length ? cheapest(D, n) : null;
+    return ch ? product(ch.r) : null;
+  };
+  const isAround = n => !!aroundG && (D.groups[n] || []).some(g => aroundG.has(g));
+  const list = m => [...m].map(([n, v]) => ({name: D.names[n], k: v.k, from: v.from, p: pic(n), around: isAround(n)}));
+  const missing = b.missing.slice().sort((x, y) => y.rate - x.rate || x.n - y.n).slice(0, 12).map(x => {
+    const gs = D.groups[x.n] || [], ch = gs.length ? cheapest(D, x.n) : null;
+    return {name: D.names[x.n], k: x.k, t: x.t, have: x.have, extra: x.extra, rate: Math.round(100 * x.rate), english: gs.length > 0, m: ch ? ch.m : null, p: ch ? product(ch.r) : null};
+  });
+  return Object.assign(buildHead(b), {main: list(b.main), extra: list(b.extra), missing});
+}
+function typesOf(pool) {
+  const types = new Map();
+  for (const d of pool) { const k = typeKey(d.type); if (!types.has(k)) types.set(k, []); types.get(k).push(d); }
+  return types;
+}
+// the proper name of a card group (as TCGplayer spells it, its rarity taken off)
+const groupName = g => clean(C.names[C.cards.name[byName[g][0]]]);
+const playable = g => byName[g] && byName[g].some(r => (C.cards.kind[r] & 3) !== 1 && !tagOf[r]);
+// the printings you're building around (a checklist's, the chibi cards say), the ones you have: group -> [product id, copies]
+const aroundGroups = (owned, around) => { const set = new Set((around || []).map(Number)); return ownedPids((owned || []).filter(([pid]) => set.has(+pid))); };
+// which cards belong to which archetype (themes.json, from YGOPRODeck through card_themes.py), and the text of the cards
+// newer than Claude knows; loaded only for the deck builder. {terms, by: card's key -> {name, arch, refs, kind}, texts}
+let THEMES = null, themesP = null;
+function loadThemes() {
+  if (THEMES) return Promise.resolve(THEMES);
+  if (!VERSION || !VERSION.themes) return Promise.resolve(null);
+  if (!themesP) themesP = getJSON("themes.json", VERSION.themes).then(raw => {
+    const terms = (raw.terms || []).map(String), by = new Map(), texts = new Map();
+    for (const row of raw.cards || []) {
+      const [name, a, refs, treated, kind] = row;
+      by.set(deckKey(name), {name, arch: [a].concat(treated || []).filter(i => i >= 0).map(i => terms[i]), refs: (refs || []).map(i => terms[i]), kind: kind || "m"});
+    }
+    for (const [k, v] of Object.entries(raw.texts || {})) texts.set(deckKey(k), String(v));
+    THEMES = {terms, by, texts};
+    return THEMES;
+  }).catch(() => { themesP = null; return null; });
+  return themesP;
+}
+// words in what you asked for worth matching to card names ("dragons" -> "dragon")
+const STOP = new Set("deck decks with card cards best build make using that from have them into strong fast aggressive control combo good just only around their these those more most like want please some play plays playing build me my the and for".split(" "));
+const wishWords = wish => [...new Set(String(wish || "").toLowerCase().split(/[^a-z0-9-]+/).filter(w => w.length >= 4 && !STOP.has(w)).map(w => w.replace(/s$/, "")))];
+
 const handlers = {
   // every card number there is ("CORI-EN001"), once each: for matching what the camera reads to a real one
   codes: () => {
@@ -465,6 +612,114 @@ const handlers = {
     // (only what's shaped like a code, a set's letters, a dash and the card's place: not "N/A" and the like)
     for (let r = 0; r < c.id.length; r++) if ((c.kind[r] & 3) !== 1 && c.num[r]) { const n = String(c.num[r]).toUpperCase(); if (/^[A-Z0-9]{2,5}-[A-Z0-9]{2,7}$/.test(n)) out.add(n); }
     return [...out];
+  },
+  // the deck builder. With a deck type: that type's deck from your cards, card by card ({format, ban, deck}); without:
+  // every type's, the most of its usual list yours first ({format, ban, decks (the format's lists), builds})
+  build: async ({f, owned, type, around}) => {
+    const D = await loadDecks(), F = D.formats[f];
+    if (!F) return null;
+    const stats = formatStats(D, f), have = ownedByGroup(owned), types = typesOf(stats.pool), aroundG = aroundGroups(owned, around);
+    const head = {format: F, ban: !!banFor(F), banChecked: BAN ? BAN.checked : "", decks: stats.pool.length, generated: D.generated};
+    if (type != null) {
+      const lists = types.get(type);
+      return Object.assign(head, {aroundHave: aroundG.size, deck: lists ? buildDetail(D, buildType(D, F, stats, lists, have, aroundG), ownedPids(owned), aroundG) : null});
+    }
+    // (building around some cards: the decks that play the most of them first)
+    const builds = [...types.values()].map(l => buildHead(buildType(D, F, stats, l, have, aroundG)))
+      .sort((a, b) => b.aroundUsed - a.aroundUsed || (b.need ? b.have / b.need : 0) - (a.need ? a.have / a.need : 0) || b.size - a.size || b.lists - a.lists || a.key.localeCompare(b.key));
+    return Object.assign(head, {aroundHave: aroundG.size, builds});
+  },
+  // what Claude needs to build your deck, as little as does the job (each card sent costs a little):
+  //  - same each time (cached by Anthropic between requests): the format, your cards its tournament decks play (none
+  //    Forbidden), its deck types' usual lists, its most played cards, today's ban list where the format follows it;
+  //  - this time: the cards you're building around (those printings), your cards of their archetypes and the cards
+  //    that support them, cards matching what you asked for, and the text of any card sent that's newer than Claude knows
+  aiBrief: async ({f, owned, around, wish}) => {
+    const D = await loadDecks(), F = D.formats[f];
+    if (!F) return null;
+    const T = await loadThemes();
+    const stats = formatStats(D, f), have = ownedByGroup(owned), played = new Set(), which = banFor(F);
+    for (const n of stats.seen.keys()) for (const g of D.groups[n] || []) played.add(g);
+    const nameAt = new Map(D.names.map((nm, n) => [deckKey(nm), n]));
+    const capOf = name => { const n = nameAt.get(deckKey(name)); return allowed(F, name, n != null ? (stats.seen.get(n) || {}).max : undefined).n; };
+    const kindOf = name => { const t = T && T.by.get(deckKey(name)); return t ? t.kind : ""; };
+    const line = g => { const name = groupName(g); return [name, Math.min(have.get(g), 3), kindOf(name)]; };
+    const sent = new Set();
+    const pick = gs => gs.filter(g => !sent.has(g) && playable(g) && capOf(groupName(g)) > 0).sort((a, b) => groupName(a).localeCompare(groupName(b)))
+      .map(g => { sent.add(g); return line(g); });
+    const cards = pick([...have.keys()].filter(g => played.has(g)));
+    // (building around: [name, copies of those printings, copies of the card in all, kind])
+    const aroundG = aroundGroups(owned, around), aroundN = new Map(), inAround = new Set((around || []).map(Number));
+    for (const [pid, q] of owned || []) { const r = byId.get(+pid); if (r != null && inAround.has(+pid)) { const g = groupOf[C.cards.name[r]]; aroundN.set(g, (aroundN.get(g) || 0) + q); } }
+    const aroundCards = [...aroundN].filter(([g]) => playable(g) && capOf(groupName(g)) > 0).map(([g, q]) => { sent.add(g); return [groupName(g), Math.min(q, 3), Math.min(have.get(g) || 0, 3), kindOf(groupName(g))]; })
+      .sort((a, b) => a[0].localeCompare(b[0]));
+    // (the archetypes of the cards you're building around, and ones your words name; then your cards in them or supporting them)
+    const terms = new Set(), words = wishWords(wish);
+    if (T) {
+      for (const [g] of aroundG) { const t = T.by.get(deckKey(groupName(g))); if (t) { t.arch.forEach(a => terms.add(a)); terms.add(t.name); } }
+      const w = String(wish || "").toLowerCase();
+      for (const term of T.terms) if (term.length >= 4 && w.includes(term.toLowerCase())) terms.add(term);
+    }
+    const related = pick([...have.keys()].filter(g => {
+      const name = groupName(g), low = name.toLowerCase(), t = T && T.by.get(deckKey(name));
+      return (t && (t.arch.some(a => terms.has(a)) || t.refs.some(a => terms.has(a)) || terms.has(t.name))) || words.some(w => low.includes(w));
+    })).slice(0, 250);
+    const types = [...typesOf(stats.pool).values()].sort((a, b) => b.length - a.length).slice(0, 8).map(l => {
+      const b = buildType(D, F, stats, l, have);
+      return {type: String(b.type).replace(/^\s*\[[^\]]*\]\s*/, "").trim(), lists: b.lists, yours: b.need ? Math.round(100 * b.have / b.need) : 0, usual: b.usual};
+    });
+    const staples = [...stats.seen].filter(([n, x]) => x.types > 1 && capOf(D.names[n]) > 0).sort((a, b) => b[1].lists - a[1].lists).slice(0, 30)
+      .map(([n, x]) => [D.names[n], Math.round(100 * x.lists / Math.max(1, stats.pool.length)), x.max, x.extra ? 1 : 0]);
+    const ban = which ? Object.entries(BAN.names[which === "ocg" ? "ocg" : "tcg"]).map(([name, n]) => [name, which === "trad" ? Math.max(1, n) : n]) : null;
+    const textOf = name => T ? T.texts.get(deckKey(name)) || "" : "";
+    const texts = [...cards, ...aroundCards, ...related].map(c => [c[0], textOf(c[0])]).filter(x => x[1]);
+    return {format: {name: F.name, kind: F.kind, era: F.era, date: F.date}, decks: stats.pool.length, cards, types, staples, ban, banChecked: BAN ? BAN.checked : "",
+      around: aroundCards, related, texts, themes: !!T};
+  },
+  // a deck Claude built, held against your cards and the format's limits: each card you have, at no more copies than
+  // you have (across the Main, Extra and Side Decks together) or the format allows; at most 60, 15 and 15. What was
+  // changed, in words. {main, extra, side: [{name, k, p}], notes, size, extraSize, sideSize}
+  checkDeck: async ({f, owned, main, extra, side, around}) => {
+    const D = await loadDecks(), F = D.formats[f];
+    if (!F) return null;
+    const stats = formatStats(D, f), have = ownedByGroup(owned), pids = ownedPids(owned), aroundG = aroundGroups(owned, around);
+    const nameAt = new Map(D.names.map((nm, n) => [deckKey(nm), n]));
+    const used = new Map(), notes = [], out = {main: [], extra: [], side: []}, LIM = {main: 60, extra: 15, side: 15};
+    const WORD = {main: "Main Deck", extra: "Extra Deck", side: "Side Deck"};
+    for (const [part, list] of [["main", main], ["extra", extra], ["side", side]]) {
+      let size = 0;
+      for (const e of Array.isArray(list) ? list : []) {
+        const said = String(e && e.name || "").trim(), want = Math.max(0, Math.floor(+(e && e.count) || 0)), k = deckKey(said);
+        if (!said || !want || !k) continue;
+        const gs = (D.at.get(k) || []).filter(playable);
+        if (!gs.length) { notes.push(said + " isn't a card Card Vault knows, so it's left out."); continue; }
+        const name = groupName(gs[0]);
+        let h = 0, best = null, mark = null;
+        for (const g of gs) { h += have.get(g) || 0; const x = pids.get(g); if (x && (!best || x[1] > best[1])) best = x; const a = aroundG.get(g); if (a && (!mark || a[1] > mark[1])) mark = a; }
+        if (mark) best = mark;
+        const n = nameAt.get(k), lim = allowed(F, name, n != null ? (stats.seen.get(n) || {}).max : undefined);
+        const before = used.get(k) || 0, left = Math.max(0, Math.min(h, lim.n) - before), room = LIM[part] - size;
+        const take = Math.min(want, left, room);
+        if (take < want) {
+          const kept = take ? take + " kept" : "left out";
+          // (what stopped it: not having it; the format's limit; how many you have; or the deck being full)
+          if (!h) notes.push("You don't have " + name + ", so it's left out.");
+          else if (left < want && lim.n <= h) notes.push(name + " is " + (lim.why || "limited") + ": " + kept + ".");
+          else if (left < want) notes.push("You have " + h + " " + name + (before ? " and " + before + " " + (before === 1 ? "is" : "are") + " in the deck already" : "") + ": " + kept + ".");
+          else notes.push("The " + WORD[part] + " holds " + LIM[part] + " cards: " + (take ? "only " + take + " " + name + " fit" : name + " left out") + ".");
+        }
+        if (!take) continue;
+        used.set(k, before + take); size += take;
+        const p = best && byId.has(best[0]) ? product(byId.get(best[0])) : product(byName[gs[0]][0]);
+        const there = out[part].find(c => c.name === name);
+        if (there) there.k += take; else out[part].push({name, k: take, p, around: !!mark});
+      }
+    }
+    const sum = l => l.reduce((t, c) => t + c.k, 0);
+    // (how many of the cards you're building around it plays: different cards)
+    const aroundNames = new Set([...aroundG.keys()].filter(playable).map(groupName));
+    const aroundUsed = new Set([...out.main, ...out.extra, ...out.side].filter(c => aroundNames.has(c.name)).map(c => c.name)).size;
+    return {main: out.main, extra: out.extra, side: out.side, notes, size: sum(out.main), extraSize: sum(out.extra), sideSize: sum(out.side), aroundUsed, aroundHave: aroundNames.size};
   },
   // every deck with how much of it your cards make: {generated, formats, decks}
   decks: async ({owned}) => {
