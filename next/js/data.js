@@ -52,6 +52,7 @@ export async function products(ids) {
 export async function search(q, opts) { await ready; if (!info.ready) return {sets: [], items: []}; const r = await ask("search", Object.assign({q}, opts)); keep(r.items); return r; }
 let setsP = null;
 export const sets = () => setsP || (setsP = ready.then(() => info.ready ? ask("sets") : []));
+export async function packInfo(i) { await ready; return info.ready ? ask("inside", {i}) : null; }
 export async function setCards(i) { await ready; return info.ready ? keep(await ask("set", {i})) : []; }
 export async function printings(id) { await ready; return info.ready ? keep(await ask("printings", {id})) : []; }
 let marketP = null;

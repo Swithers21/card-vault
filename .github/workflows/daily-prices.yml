@@ -173,6 +173,12 @@ jobs:
         continue-on-error: true
         run: if [ -f card-scans/en.json ] && [ -f next-data/version.json ]; then python next/tools/build_scans.py card-scans/en.json next-data; fi
 
+      # What's in each set's packs, boxes and decks (next/data/packs.json), from card-scans/sets.json, for openings.
+      - name: The new Card Vault's pack sizes
+        if: hashFiles('next/tools/build_packs.py') != ''
+        continue-on-error: true
+        run: if [ -f card-scans/sets.json ] && [ -f next-data/version.json ]; then python next/tools/build_packs.py card-scans/sets.json next-data; fi
+
       # The grading companies' price lists (PSA, Beckett, CGC, SGC, TAG), read from their own pages once a day.
       - name: Grading companies' fees
         id: fees

@@ -25,7 +25,7 @@ PRODUCTS += [
 BOX = "{id: 'box', pid: 350, ed: '1st Edition', cond: 'NM', qty: 1, paid: %s, place: 'Sealed shelf', stock: false, note: '', added: '2026-12-03T20:00:00Z'}"
 
 
-def start(page, pid=350, copy="box", mode=None, packs=None, place=None):
+def start(page, pid=350, copy="box", mode="All together", packs=None, place=None):
     """Opens a copy you have, from its page: packs in it, how to put the pulls in, where they go."""
     page.evaluate("location.hash = '#/card/%d?copy=%s'" % (pid, copy))
     page.locator("button", has_text="Open it").click()
@@ -111,7 +111,9 @@ class Openings(unittest.TestCase):
         page.wait_for_selector(".sheet input[aria-label='Packs in it']")
         self.assertEqual(page.input_value(".sheet input[aria-label='Packs in it']"), "24")
         self.assertEqual(page.input_value(".sheet input[inputmode=decimal]"), "59.95")
-        self.assertEqual(page.locator(".sheet .chip[aria-pressed=true]").all_inner_texts(), ["1st Edition", "All together"])
+        # (no promo pack; one at a time to start, until you've chosen otherwise)
+        self.assertEqual(page.locator(".sheet .chip[aria-pressed=true]").all_inner_texts(), ["No", "One at a time", "1st Edition"])
+        page.locator(".sheet .chip", has_text="All together").click()
         choose_place(page, "BLMM binder")
         page.locator(".sheet .btn-ink").click()
         page.wait_for_selector(".open-worth")
@@ -161,7 +163,7 @@ class Openings(unittest.TestCase):
 
     def test_pack_by_pack(self):
         page = self.open_app([BOX % "null"])
-        self.start(page, mode="Pack by pack", packs=3)
+        self.start(page, mode="One at a time", packs=3)
         self.assertIn("Pack 1", page.inner_text(".pack-now"))
         self.pull(page, "babel")
         page.locator("button", has_text="Next pack").click()
@@ -204,6 +206,7 @@ class Openings(unittest.TestCase):
         self.assertIn("What you paid a pack", page.inner_text(".sheet"))
         page.locator(".sheet [aria-label='One more']").click()
         page.locator(".sheet [aria-label='One more']").click()
+        page.locator(".sheet .chip", has_text="All together").click()
         page.locator(".sheet .btn-ink", has_text="Open packs").click()
         page.wait_for_selector(".open-worth")
         self.assertEqual([x["qty"] for x in self.of(page, 351)], [2])                     # (3 of the 5 being opened)
@@ -267,7 +270,7 @@ class Openings(unittest.TestCase):
         """The opening on a phone and on the Duo opened out: nothing wider than the screen."""
         for w, h in ((390, 844), (673, 957)):
             page = self.open_app([BOX % "59.95"], width=w, height=h)
-            self.start(page, mode="Pack by pack")
+            self.start(page, mode="One at a time")
             self.pull(page, "babel")
             for _ in range(6):
                 page.locator("button", has_text="Next pack").click()

@@ -37,6 +37,7 @@ const CENTER_NAME = /\bfield center\b/i;
 const RARITY_WORDS = /\s*\((?:[^()]*\b(?:rare|common|parallel|starfoil|shatterfoil|mosaic|duel terminal|short print|platinum|prismatic|starlight|ghost|collector's|ultimate|gold|secret|ultra|super)\b[^()]*)\)/gi;
 const clean = name => String(name || "").replace(RARITY_WORDS, "").replace(/\s{2,}/g, " ").trim();
 let groupOf = [];        // name -> its group (the same card, any rarity)
+let PACKS = new Map();   // a set's name, lowercased -> [cards in a pack, packs in a box, cards in a deck, decks] (0: not known)
 let cleanNames = null;   // the groups' names, lowercased
 let groupAt = new Map(); // a lowercased name -> its group
 const base = new URL("../data/", self.location.href);
@@ -59,11 +60,14 @@ async function load({known}) {
   let v = null;
   try { v = await getJSON("version.json"); } catch (e) { v = known || null; }   // (offline: the last copy kept)
   if (!v) throw new Error("No card data yet");
-  const [cat, pr, ocg, ocgPr, scans] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices),
+  const [cat, pr, ocg, ocgPr, scans, packs] = await Promise.all([getJSON("catalog.json", v.catalog), getJSON("prices.json", v.prices),
     // (the Japanese and Korean cards and their prices, and the scans of English tokens and field center cards: without
     // them if they don't come)
     v.ocg ? getJSON("ocg.json", v.ocg).catch(() => null) : null, v.ocg && v.ocgPrices ? getJSON("ocg-prices.json", v.ocgPrices).catch(() => null) : null,
-    v.scans ? getJSON("scans.json", v.scans).catch(() => null) : null]);
+    v.scans ? getJSON("scans.json", v.scans).catch(() => null) : null,
+    // (what's in each set's packs, boxes and decks, for openings)
+    v.packs ? getJSON("packs.json", v.packs).catch(() => null) : null]);
+  PACKS = new Map(Object.entries((packs && packs.sets) || {}).map(([k, row]) => [k.toLowerCase(), row]));
   C = cat; SETS = null; MARKET = null; VERSION = v; DECKS = null; decksP = null; EDS = pr.editions.slice(); HISTORY = pr.history || {}; GENERATED = pr.generated;
   P = new Map();
   pr.prices.id.forEach((id, i) => P.set(id, pr.prices.p[i]));
@@ -525,6 +529,15 @@ const handlers = {
     const c = C.cards, n = new Map();
     for (let r = 0; r < c.id.length; r++) if ((c.kind[r] & 3) !== 1) { const x = C.rarities[c.rar[r]]; if (x) n.set(x, (n.get(x) || 0) + 1); }
     return [...n].sort((a, b) => b[1] - a[1]);
+  },
+  // what's in a set's packs, boxes and decks (Yugipedia's, read each night; null: not known), and how many cards it has
+  // (a deck of it, when nothing else is known)
+  inside: ({i}) => {
+    const s = C.sets[i];
+    if (!s) return null;
+    const row = PACKS.get(String(s[1] || "").toLowerCase()) || [0, 0, 0, 0], c = C.cards;
+    const cards = new Set((bySet[i] || []).filter(r => (c.kind[r] & 3) === 0 && c.num[r]).map(r => c.num[r])).size;
+    return {pack: row[0] || null, box: row[1] || null, deck: row[2] || null, decks: row[3] || null, cards};
   },
   // a set's printings in binder order, with the ones filed elsewhere that belong with it (linked: true)
   set: ({i}) => {
