@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="app.css">
 <!-- The look chosen in Settings > Appearance (light, dark or the phone's; the theme's colours, kept from last time),
      before anything is drawn, so it never flashes. -->
-<script>try{var s=JSON.parse(localStorage.getItem("cvn.look")||"{}"),t=s.theme,c=localStorage.getItem("cvn.lookCss");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(s.text)document.documentElement.dataset.text=s.text;if(c){var e=document.createElement("style");e.id="cvn-look";e.textContent=c;document.head.appendChild(e);}}catch(e){}</script>
+<script>try{var s=JSON.parse(localStorage.getItem("cvn.look")||"{}"),t=s.theme,c=localStorage.getItem("cvn.lookCss");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(s.text)document.documentElement.dataset.text=s.text;if(s.bars&&s.bars.style==="solid")document.documentElement.dataset.bars="solid";if(c){var e=document.createElement("style");e.id="cvn-look";e.textContent=c;document.head.appendChild(e);}}catch(e){}</script>
 </head>
 <body>
 <div id="app"><div class="boot" aria-hidden="true"></div></div>

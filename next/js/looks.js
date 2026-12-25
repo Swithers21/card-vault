@@ -159,12 +159,35 @@ function block(spec, dark, pattern) {
   v.push("--pattern:" + ([pat, back].filter(Boolean).join(",") || "none"));
   return v.join(";");
 }
-// the theme's style: its light colours, its dark ones (chosen, or the phone's)
+const modes = (light, dark) => ":root{" + light + "}:root[data-theme=\"dark\"]{" + dark + "}@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){" + dark + "}}";
+// the theme's style: its light colours, its dark ones (chosen, or the phone's); then the bars'
 export function lookCss(look) {
-  const spec = themeOf(look.scheme, look);
-  if (!spec) return "";
-  const pattern = look.pattern !== false, light = block(spec, false, pattern), dark = block(spec, true, pattern);
-  return ":root{" + light + "}:root[data-theme=\"dark\"]{" + dark + "}@media (prefers-color-scheme:dark){:root:not([data-theme=\"light\"]){" + dark + "}}";
+  const spec = themeOf(look.scheme, look), pattern = look.pattern !== false;
+  return (spec ? modes(block(spec, false, pattern), block(spec, true, pattern)) : "") + barsCss(look);
+}
+// a colour for the bars, nudged lighter or darker until white or near-black words read on it (4.5:1): {bar, on}
+export function readableBar(hex) {
+  let [L, C, h] = toOklch(hex), bar = String(hex).toUpperCase();
+  const pick = b => contrast("#FFFFFF", b) >= contrast("#14161B", b) ? "#FFFFFF" : "#14161B";
+  let on = pick(bar);
+  for (let i = 0; i < 80 && contrast(on, bar) < 4.5; i++) { L = clamp(L + (on === "#FFFFFF" ? -0.01 : 0.01), 0, 1); bar = oklch(L, C, h); on = pick(bar); }
+  return {bar, on};
+}
+// the bars' colours: nothing for the theme's own; the theme's accent (light and dark); or yours
+function barVars(bar, on) {
+  return "--bar-top:" + bar + ";--bar-bottom:" + bar + ";--on-bar-top:" + on + ";--on-bar-bottom:color-mix(in srgb," + on + " 76%," + bar + ");--bar-active:" + on +
+    ";--bar-edge:color-mix(in srgb," + on + " 18%," + bar + ")";
+}
+const CLASSIC_ACCENT = [{accent: "#1A1D24", onAccent: "#F8F9FB"}, {accent: "#EDEFF3", onAccent: "#1B1E24"}];
+export function barColours(look, dark) {
+  const b = look.bars || {}, spec = themeOf(look.scheme, look);
+  if (!b.color || b.color === "theme") return null;
+  if (b.color === "accent") { const p = spec ? palette(spec, dark) : CLASSIC_ACCENT[dark ? 1 : 0]; return {bar: p.accent, on: p.onAccent}; }
+  return readableBar(b.color);
+}
+function barsCss(look) {
+  const l = barColours(look, false), d = barColours(look, true);
+  return l ? modes(barVars(l.bar, l.on), barVars(d.bar, d.on)) : "";
 }
 // the colours a swatch shows: the theme's, in the mode you're seeing
 export const swatchOf = (spec, dark) => { const p = palette(spec, dark); return Object.assign(p, {pattern: [spec.pattern ? patternOf(spec.pattern, p.ink, dark ? 0.16 : 0.12) : "", spec.backdrop ? backdropOf(spec.backdrop, dark, p) : ""].filter(Boolean).join(",") || "none"}); };
@@ -176,6 +199,7 @@ export function applyLook(look) {
   const d = document.documentElement;
   if (look.theme === "light" || look.theme === "dark") d.dataset.theme = look.theme; else delete d.dataset.theme;
   if (look.text && look.text !== "normal") d.dataset.text = look.text; else delete d.dataset.text;
+  if (look.bars && look.bars.style === "solid") d.dataset.bars = "solid"; else delete d.dataset.bars;
   const css = lookCss(look);
   let st = document.getElementById("cvn-look");
   if (!st) { st = document.createElement("style"); st.id = "cvn-look"; document.head.appendChild(st); }
@@ -184,7 +208,8 @@ export function applyLook(look) {
   // (the phone's bar at the top, in the theme's colour)
   const spec = themeOf(look.scheme, look);
   const metas = document.querySelectorAll("meta[name=theme-color]");
-  if (metas.length === 2) { metas[0].content = spec ? palette(spec, false).acrylic : "#E4E7EC"; metas[1].content = spec ? palette(spec, true).acrylic : "#1B1E24"; }
+  const bl = barColours(look, false), bd = barColours(look, true);
+  if (metas.length === 2) { metas[0].content = bl ? bl.bar : spec ? palette(spec, false).acrylic : "#E4E7EC"; metas[1].content = bd ? bd.bar : spec ? palette(spec, true).acrylic : "#1B1E24"; }
   showPicture(look);
 }
 export function setLook(changes) {

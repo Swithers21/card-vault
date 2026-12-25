@@ -7,7 +7,7 @@ import {html, useState, useEffect, useRef, Icon, plural, toast} from "../ui.js";
 import {db, useDb, setSetting} from "../store.js";
 import {back} from "../nav.js";
 import {THEMES, FAMILIES, PATTERNS, readLook, setLook, themeOf, swatchOf, darkNow, readyPicture, keepPicture, dropPicture, pictureNow, pictureKept,
-  themeFromPicture, toOklch, oklch} from "../looks.js";
+  themeFromPicture, toOklch, oklch, palette} from "../looks.js";
 import {savePhoto, removePhoto, ownPhoto} from "../photos.js";
 import {syncOn} from "../sync.js";
 
@@ -38,7 +38,9 @@ export function AppearanceScreen() {
   const change = c => setL(setLook(c));
   // (the phone switching light and dark while you're here)
   useEffect(() => { const m = matchMedia("(prefers-color-scheme: dark)"), f = () => redraw(n => n + 1); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  const dark = darkNow(), spec = themeOf(look.scheme, look), mine = look.mine || [], bg = look.bg || {};
+  const dark = darkNow(), spec = themeOf(look.scheme, look), mine = look.mine || [], bg = look.bg || {}, bars = look.bars || {};
+  // (your own bar colour, to start: the theme's accent)
+  const ownBar = (spec ? palette(spec, dark).accent : dark ? "#3A404C" : "#1A1D24").toLowerCase();
   const hasPic = !!(bg.on && pictureNow());
   const usePicture = async blob => {
     setBusy("Getting your picture ready…");
@@ -87,13 +89,13 @@ export function AppearanceScreen() {
       if (kept) { pic = -(1 + Date.now() % 1e9); savePhoto({id: pic, number: "look " + name}, kept.blob); }
     }
     const entry = {id: "lk" + Date.now().toString(36), name, at: new Date().toISOString(), scheme: look.scheme || "", spec: spec && spec.family === "Yours" ? spec : null,
-      pattern: look.pattern !== false, theme: look.theme || "auto", bg: hasPic ? {on: true, dim: bg.dim, blur: bg.blur, x: bg.x, y: bg.y} : null, pic};
+      pattern: look.pattern !== false, theme: look.theme || "auto", bg: hasPic ? {on: true, dim: bg.dim, blur: bg.blur, x: bg.x, y: bg.y} : null, pic, bars: look.bars || null};
     setSetting("looks", looks.concat(entry).slice(-12));
     setSendName("");
     toast("Sent \\u201c" + name + "\\u201d: it'll be on your other devices once they sync");
   };
   const take = async e => {
-    const next = {scheme: e.scheme, pattern: e.pattern, theme: e.theme || "auto", mine};
+    const next = {scheme: e.scheme, pattern: e.pattern, theme: e.theme || "auto", mine, bars: e.bars || {}};
     if (e.spec && !mine.some(t => t.id === e.spec.id)) next.mine = mine.concat(e.spec);
     if (e.bg && e.pic != null) {
       const u = ownPhoto(e.pic);
@@ -123,6 +125,18 @@ export function AppearanceScreen() {
     ${patterned ? html`<div class="seg" role="group" aria-label="Pattern" style="margin-top:12px">
       <button type="button" class="chip" aria-pressed=${look.pattern !== false} onClick=${() => change({pattern: true})}>Pattern on</button>
       <button type="button" class="chip" aria-pressed=${look.pattern === false} onClick=${() => change({pattern: false})}>Pattern off</button></div>` : null}
+
+    <section class="section-h"><h2>Top and bottom bars</h2></section>
+    <div class="seg" role="group" aria-label="Bar style">
+      <button type="button" class="chip" aria-pressed=${bars.style !== "solid"} onClick=${() => change({bars: Object.assign({}, bars, {style: "clear"})})}>See-through</button>
+      <button type="button" class="chip" aria-pressed=${bars.style === "solid"} onClick=${() => change({bars: Object.assign({}, bars, {style: "solid"})})}>Solid</button></div>
+    <div class="seg" role="group" aria-label="Bar colour" style="margin-top:10px">
+      <button type="button" class="chip" aria-pressed=${!bars.color || bars.color === "theme"} onClick=${() => change({bars: Object.assign({}, bars, {color: "theme"})})}>Theme's</button>
+      <button type="button" class="chip" aria-pressed=${bars.color === "accent"} onClick=${() => change({bars: Object.assign({}, bars, {color: "accent"})})}>Accent</button>
+      <button type="button" class="chip" aria-pressed=${!!bars.color && bars.color[0] === "#"} onClick=${() => change({bars: Object.assign({}, bars, {color: bars.mine || ownBar})})}>Your colour</button></div>
+    ${bars.color && bars.color[0] === "#" ? html`<label class="field look-bar-colour"><span>Bar colour</span>
+      <input type="color" value=${bars.color} aria-label="Bar colour" onInput=${e => change({bars: Object.assign({}, bars, {color: e.target.value, mine: e.target.value})})}/></label>` : null}
+    <p class="hint">The words and icons on the bars change to stay easy to read on whatever colour they are.</p>
 
     <section class="section-h"><h2>Your background</h2></section>
     <input ref=${file} type="file" accept="image/*" hidden onChange=${chose} aria-label="Choose a picture"/>
