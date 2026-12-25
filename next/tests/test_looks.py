@@ -146,8 +146,16 @@ class Looks(own.OwnPhotos):
         self.assertIn("blur", page.evaluate(bar, [".top", "backdropFilter"]))
         self.assertRegex(page.evaluate(bar, [".top", "backgroundColor"]), r"(rgba\(|color\(srgb .* / 0\.7)")
         self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.top'), '::after').display"), "block")   # (its soft edge)
-        page.set_viewport_size({"width": 461, "height": 678})
-        self.assertEqual(page.evaluate(bar, [".top", "width"]), "461px")
+        # (to the screen's edges exactly: from the tabs to the right edge, whatever the phone keeps at its sides (the Duo's time
+        # and Wi-Fi strip on the right, made up here as 60px) and however wide)
+        edges = """() => { const t = document.querySelector('.top').getBoundingClientRect(), cs = getComputedStyle(document.querySelector('.top'), '::before');
+          return [Math.round(t.left - parseFloat(cs.left) * -1), Math.round(t.right + parseFloat(cs.right) * -1)]; }"""
+        for w, h, side in ((957, 673, 0), (957, 673, 60), (461, 678, 0), (461, 678, 60), (1600, 900, 0), (1600, 900, 44)):
+            page.set_viewport_size({"width": w, "height": h})
+            page.evaluate("px => document.documentElement.style.setProperty('--sa-r', px + 'px')", side)
+            page.wait_for_timeout(50)
+            self.assertEqual(page.evaluate(edges), [88 if w >= 900 else 0, w], (w, side))
+        page.evaluate("document.documentElement.style.removeProperty('--sa-r')")
         # (solid, and in the theme's accent: the words on it readable)
         self.appearance(page)
         page.locator("[aria-label='Bar style'] .chip", has_text="Solid").click()
