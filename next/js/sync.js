@@ -8,6 +8,7 @@
 import {useState, useEffect} from "./ui.js";
 import {db, everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, newerHere, takeInWorth, worthNewerHere, onEdit} from "./store.js";
 import {toSend, sent, toFetch, fetched, toTrash, trashDone} from "./photos.js";
+import {scroller, pageY, pageTo} from "./scroll.js";
 
 const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (from ../config.js; not a secret)
 const TOKEN_KEY = "cardvault.v2.gdriveToken", STATE_KEY = "cardvault.v2.gdriveState", PENDING_KEY = "cardvault.v2.gdrivePending";
@@ -314,7 +315,7 @@ function goQuietly() {
     localStorage.setItem(SILENT_KEY, JSON.stringify({at: Date.now(), failedAt: +s.failedAt || 0, state}));
     localStorage.setItem(PENDING_KEY, "silent");
     localStorage.setItem(RETURN_KEY, "next/");
-    sessionStorage.setItem(BACK_KEY, JSON.stringify({hash: location.hash, y: Math.round(scrollY || 0), at: Date.now()}));
+    sessionStorage.setItem(BACK_KEY, JSON.stringify({hash: location.hash, y: Math.round(pageY() || 0), at: Date.now()}));
   } catch (e) { return false; }   // (storage off: the sign-in couldn't be kept anyway)
   // (nothing can be tapped on the way out)
   const cover = document.createElement("div");
@@ -367,8 +368,9 @@ function scrollBack() {
   let reached = 0;
   const tick = () => {
     if (lastInput > start) return;
-    if (document.documentElement.scrollHeight >= y + innerHeight - 2) {
-      if (Math.abs(scrollY - y) > 1) scrollTo(0, y);
+    const el = scroller();
+    if (el.scrollHeight >= y + el.clientHeight - 2) {
+      if (Math.abs(pageY() - y) > 1) pageTo(y);
       reached = reached || Date.now();
     }
     if (Date.now() - start < 5000 && (!reached || Date.now() - reached < 1500)) setTimeout(tick, 100);

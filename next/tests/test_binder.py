@@ -421,11 +421,11 @@ class Binder(unittest.TestCase):
         page.mouse.down()
         page.mouse.move(x1, y1 + 20, steps=3)
         page.mouse.move(x1, bar["y"] - 20, steps=6)
-        page.wait_for_function("window.scrollY > 100")
+        page.wait_for_function("document.querySelector('.shell').scrollTop > 100")
         page.mouse.move(x1, 20, steps=3)                                                # (let go over the header: no pocket, nothing moves)
         page.mouse.up()
         self.assertEqual(self.layout(page)[:5], [104, 100, 101, 102, 103])
-        page.evaluate("window.scrollTo(0, 0)")
+        page.evaluate("document.querySelector('.shell').scrollTo(0, 0)")
         page.wait_for_timeout(100)
         # on a phone: hold, then drag
         (x1, y1), (x2, y2) = self.centre(page, "Card 6 (EN006"), self.centre(page, "Card 2 (EN002")

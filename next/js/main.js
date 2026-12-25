@@ -4,6 +4,7 @@ import {html, render, useState, useEffect, useRef, Icon, Toasts, plural} from ".
 import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
 import {back} from "./nav.js";
+import {pageTo, keepPageStill, trackSpots, arrived, takeSpot, returnTo} from "./scroll.js";
 import {startSync, signIn, turnOff, syncNow, useSync, autoSignIn, setAutoSignIn, turnedDown} from "./sync.js";
 import {startPhotos} from "./photos.js";
 import {CardsScreen} from "./screens/cards.js";
@@ -38,17 +39,14 @@ const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", 
 function useRoute() {
   const [r, setR] = useState(parse);
   useEffect(() => {
-    const f = () => { setR(parse()); try { sessionStorage.setItem("cvn.nav", "1"); } catch (e) { /* (off) */ } };
+    const f = () => { arrived(); setR(parse()); try { sessionStorage.setItem("cvn.nav", "1"); } catch (e) { /* (off) */ } };
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
   }, []);
-  // (a new screen starts at its top; going back returns to where you were, which the browser does itself)
-  // (and back from a deck to the list of decks: where you were in it)
-  const prev = useRef(r.page);
+  // (a new screen starts at its top; going back (or forward) returns to where you were on it: scroll.js)
   useEffect(() => {
-    const from = prev.current;
-    prev.current = r.page;
-    if (r.page !== "cards" && r.page !== "sets" && !(r.page === "decks" && (from === "deck" || from === "built"))) window.scrollTo(0, 0);
+    const y = takeSpot();
+    if (y != null) returnTo(y); else pageTo(0);
   }, [r.page, r.a]);
   return r;
 }
@@ -236,5 +234,7 @@ import * as data from "./data.js";
 import * as sync from "./sync.js";
 import * as photos from "./photos.js";
 window.cvn = {store, data, sync, photos};
+keepPageStill();
+trackSpots();
 render(html`<${App}/>`, document.getElementById("app"));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

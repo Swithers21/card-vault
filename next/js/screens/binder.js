@@ -11,6 +11,7 @@
 //   labels  what a stand-in for a pack's art says: {"hold:...": "Chaos Origins"}
 //   view    "flip": shown like a binder, two pages at a time (otherwise the pages go down the screen)
 //   look    its colours when flipping: {binder, page, sleeve} (the cards you have shown in sleeves of that colour)
+import {pageBy} from "../scroll.js";
 import {html, useState, useEffect, useRef, Icon, Sleeve, cleanName, labelOf, codeIn, toast, uid, photosOf, plural} from "../ui.js";
 import {put} from "../store.js";
 import {sets as allSets, setMarket, search} from "../data.js";
@@ -439,7 +440,7 @@ export function dragPocket(e, onDrop) {
     const head = document.querySelector("header.top"), bar = document.querySelector(".arrange-bar");
     const top = head ? head.getBoundingClientRect().bottom : 0, bottom = bar ? bar.getBoundingClientRect().top : innerHeight;
     const v = y < top + EDGE ? -Math.min(22, (top + EDGE - y) / 3) : y > bottom - EDGE ? Math.min(22, (y - bottom + EDGE) / 3) : 0;
-    if (v) { scrollBy(0, v); follow(); }
+    if (v) { pageBy(v); follow(); }
     frame = requestAnimationFrame(edges);
   }
   function move(ev) {

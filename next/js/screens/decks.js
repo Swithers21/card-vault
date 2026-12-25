@@ -2,6 +2,7 @@
 // held against your cards. Two views: every deck (a format's decks; or every format, to pick one) and what you can
 // build (the fewest cards away first, each deck type once). A deck's page: how much of it you have, what's missing and
 // what that costs, the whole list as cards, and the missing ones onto your want list in one go.
+import {pageTo} from "../scroll.js";
 import {html, useState, useEffect, useMemo, Icon, Sleeve, CardGrid, money, moneyBig, plural, cleanName, fmtDate, toast, uid, tcgplayerUrl} from "../ui.js";
 import {db, useDb, put} from "../store.js";
 import {decksFor, deckFor, decksWith, products, productNow, useDataInfo, ownedFor, deckName} from "../data.js";
@@ -81,7 +82,7 @@ export function DecksScreen({view}) {
   const st = useDeckList(stock);
   const data = st.data;
   const f = data && fmt ? data.formats.find(x => x.name === fmt && x.n) || null : null;   // (a format no longer listed: every format)
-  const pick = name => { setFmt(name); keepLocal(FORMAT_KEY, name); setPicking(false); setFind(""); window.scrollTo(0, 0); };
+  const pick = name => { setFmt(name); keepLocal(FORMAT_KEY, name); setPicking(false); setFind(""); pageTo(0); };
   const stockOn = on => { setStock(on); keepLocal(STOCK_KEY, on); };
   const t = find.trim().toLowerCase();
   return html`<header class="top"><h1>Decks</h1></header>

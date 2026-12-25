@@ -282,15 +282,15 @@ class QuietSignIn(unittest.TestCase):
         self.settle(page)
         page.evaluate("() => window.cvn.store.put('items', Array.from({length: 90}, (_, i) => ({id: 'x' + i, pid: 13, ed: '', cond: 'NM', qty: 1, place: '', stock: false, added: '2026-12-01'})))")
         page.wait_for_timeout(3500)
-        page.evaluate("scrollTo(0, 1800)")
-        page.wait_for_function("Math.abs(scrollY - 1800) < 2")
+        page.evaluate("document.querySelector('.shell').scrollTo(0, 1800)")
+        page.wait_for_function("Math.abs(document.querySelector('.shell').scrollTop - 1800) < 2")
         page.evaluate("() => { const t = JSON.parse(localStorage.getItem('cardvault.v2.gdriveToken')); t.expiresAt = Date.now() - 1000; localStorage.setItem('cardvault.v2.gdriveToken', JSON.stringify(t)); }")
         page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
         self.wait_calls(page, 1)
         self.settle(page)
         page.wait_for_function("(JSON.parse(localStorage.getItem('cardvault.v2.gdriveToken') || '{}')).token === 'new'", timeout=15000)
         page.wait_for_timeout(2500)
-        self.assertLess(abs(page.evaluate("scrollY") - 1800), 2)
+        self.assertLess(abs(page.evaluate("document.querySelector('.shell').scrollTop") - 1800), 2)
 
     def test_a_change_waiting_goes_once_left_a_minute(self):
         page = self.device(60 * 60000, clock=True)
