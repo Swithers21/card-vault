@@ -81,7 +81,7 @@ a{color:inherit}
 html,body,#app{height:100%}
 html,body{overflow:hidden}
 .shell{height:100%;overflow-y:auto;overscroll-behavior-y:none;padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom))}
-.screen{max-width:1180px;margin:0 auto;padding:0 max(var(--pad),env(safe-area-inset-right)) 32px max(var(--pad),env(safe-area-inset-left))}
+.screen{max-width:1180px;margin:0 auto;padding:0 max(var(--pad),var(--sa-r)) 32px max(var(--pad),var(--sa-l))}
 .top{position:sticky;top:0;z-index:5;background:var(--acrylic);display:flex;align-items:center;gap:8px;
   padding:calc(env(safe-area-inset-top) + 10px) 0 10px;min-height:56px}
 .top h1{margin:0;font:700 1.9rem/1 var(--cond);letter-spacing:-.005em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -927,12 +927,15 @@ html[data-bg="picture"] .row,html[data-bg="picture"] .ai-box,html[data-bg="pictu
 /* (their colour: the theme's, its accent, or yours, the words and icons on them made readable on it. See-through and
    frosted to start: reaching the screen's edges and fading softly into what's below, never a hard-edged box over the
    theme's pattern or your picture; or solid) */
-:root{--rail:0px;--bar-top:var(--acrylic);--bar-bottom:var(--case);--on-bar-top:var(--ink);--on-bar-bottom:var(--ink-3);--bar-active:var(--accent);--bar-edge:var(--hair)}
+:root{--sa-l:env(safe-area-inset-left,0px);--sa-r:env(safe-area-inset-right,0px);--rail:0px;--bar-top:var(--acrylic);--bar-bottom:var(--case);--on-bar-top:var(--ink);--on-bar-bottom:var(--ink-3);--bar-active:var(--accent);--bar-edge:var(--hair)}
 @media (min-width:900px){:root{--rail:88px}}
 .top{background:none;isolation:isolate;color:var(--on-bar-top)}
 .top .icon-btn{color:inherit}
+/* (out past the screen's own padding on each side, which differ where the phone keeps a side for itself (the Duo's time
+   and Wi-Fi on the right), and past the centring on a wide screen: from the tabs to the screen's edge exactly) */
 .top::before,.top::after{content:"";position:absolute;z-index:-1;pointer-events:none;
-  left:calc(50% - (100vw - var(--rail)) / 2);right:calc(50% - (100vw - var(--rail)) / 2)}
+  --centre:max(0px,(100vw - var(--rail) - 1180px) / 2);
+  left:calc(-1 * (var(--centre) + max(var(--pad),var(--sa-l))));right:calc(-1 * (var(--centre) + max(var(--pad),var(--sa-r))))}
 .top::before{top:0;bottom:0;background:var(--bar-top)}
 .top::after{top:100%;height:20px;background:linear-gradient(color-mix(in srgb,var(--bar-top) 45%,transparent),transparent)}
 html:not([data-bars="solid"]) .top::before{background:color-mix(in srgb,var(--bar-top) 74%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15)}
