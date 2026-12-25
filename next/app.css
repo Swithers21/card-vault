@@ -890,11 +890,6 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .look-bg::after{content:"";position:absolute;inset:0;background:var(--acrylic);opacity:var(--bg-dim,.45)}
 html[data-bg="picture"] body{background:transparent}
 html[data-bg="picture"]{background:var(--acrylic)}
-html[data-bg="picture"] .top{background:color-mix(in srgb,var(--acrylic) 72%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2);
-  margin-left:calc(-1 * max(var(--pad),env(safe-area-inset-left)));margin-right:calc(-1 * max(var(--pad),env(safe-area-inset-right)));
-  padding-left:max(var(--pad),env(safe-area-inset-left));padding-right:max(var(--pad),env(safe-area-inset-right))}
-@media (min-width:1212px){html[data-bg="picture"] .top{border-radius:0 0 16px 16px}}
-html[data-bg="picture"] .tabbar{background:color-mix(in srgb,var(--case) 80%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
 html[data-bg="picture"] .row,html[data-bg="picture"] .ai-box,html[data-bg="picture"] .deck-have{background:color-mix(in srgb,var(--case) 90%,transparent)}
 @media print{.look-bg{display:none}}
 /* (Settings > Appearance: screens/appearance.js) */
@@ -927,3 +922,33 @@ html[data-bg="picture"] .row,html[data-bg="picture"] .ai-box,html[data-bg="pictu
 .look-photo{padding:0;border:0;background:none;border-radius:8px;overflow:hidden;cursor:pointer}
 .look-photo img{display:block;width:100%;aspect-ratio:59/86;object-fit:cover}
 .look-preview .chip,.look-preview .btn{display:inline-flex;align-items:center;justify-content:center}
+
+/* ---------- the top and bottom bars (Settings > Appearance > Top and bottom bars; looks.js) ---------- */
+/* (their colour: the theme's, its accent, or yours, the words and icons on them made readable on it. See-through and
+   frosted to start: reaching the screen's edges and fading softly into what's below, never a hard-edged box over the
+   theme's pattern or your picture; or solid) */
+:root{--rail:0px;--bar-top:var(--acrylic);--bar-bottom:var(--case);--on-bar-top:var(--ink);--on-bar-bottom:var(--ink-3);--bar-active:var(--accent);--bar-edge:var(--hair)}
+@media (min-width:900px){:root{--rail:88px}}
+.top{background:none;isolation:isolate;color:var(--on-bar-top)}
+.top .icon-btn{color:inherit}
+.top::before,.top::after{content:"";position:absolute;z-index:-1;pointer-events:none;
+  left:calc(50% - (100vw - var(--rail)) / 2);right:calc(50% - (100vw - var(--rail)) / 2)}
+.top::before{top:0;bottom:0;background:var(--bar-top)}
+.top::after{top:100%;height:20px;background:linear-gradient(color-mix(in srgb,var(--bar-top) 45%,transparent),transparent)}
+html:not([data-bars="solid"]) .top::before{background:color-mix(in srgb,var(--bar-top) 74%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15)}
+html[data-bars="solid"] .top::after{display:none}
+.tabbar{background:none;isolation:isolate;border-top:0}
+.tabbar::before,.tabbar::after{content:"";position:absolute;z-index:-1;pointer-events:none}
+.tabbar::before{inset:0;background:var(--bar-bottom)}
+.tabbar::after{left:0;right:0;bottom:100%;height:20px;background:linear-gradient(to top,color-mix(in srgb,var(--bar-bottom) 45%,transparent),transparent)}
+html:not([data-bars="solid"]) .tabbar::before{background:color-mix(in srgb,var(--bar-bottom) 80%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15)}
+html[data-bars="solid"] .tabbar{border-top:1px solid var(--bar-edge)}
+html[data-bars="solid"] .tabbar::after{display:none}
+.tab{color:var(--on-bar-bottom)}
+.tab[aria-current="page"]{color:var(--bar-active)}
+@media (min-width:900px){
+  .tabbar{border-right:0}
+  html[data-bars="solid"] .tabbar{border-top:0;border-right:1px solid var(--bar-edge)}
+  .tabbar::after{top:0;bottom:0;left:100%;right:auto;width:20px;height:auto;background:linear-gradient(to right,color-mix(in srgb,var(--bar-bottom) 45%,transparent),transparent)}
+}
+.look-bar-colour{margin-top:10px}.look-bar-colour input[type=color]{width:64px;height:44px;padding:0;border:1px solid var(--hair);border-radius:10px;background:none}
