@@ -333,11 +333,11 @@ class BigCollectionUnderHeadings(unittest.TestCase):
                 page.evaluate("items => { window.cvn.store.put('items', items); window.cvn.store.setSetting('cardsSort', 'set'); }", items)
                 page.wait_for_function("document.querySelectorAll('.card-group').length === 3 && [...document.querySelectorAll('.cards .tile')].every(t => t.href)")
                 page.wait_for_timeout(400)
-                tall = page.evaluate("document.documentElement.scrollHeight")
+                tall = page.evaluate("document.querySelector('.shell').scrollHeight")
                 for spot in range(1, 16):
-                    page.evaluate("y => window.scrollTo(0, y)", int(tall * spot / 16))
+                    page.evaluate("y => document.querySelector('.shell').scrollTo(0, y)", int(tall * spot / 16))
                     page.wait_for_timeout(120)
-                    seen = page.evaluate("""() => new Promise(done => { const out = []; const f = () => { out.push([Math.round(scrollY), document.documentElement.scrollHeight]);
+                    seen = page.evaluate("""() => new Promise(done => { const out = []; const f = () => { const el = document.querySelector('.shell'); out.push([Math.round(el.scrollTop), el.scrollHeight]);
                       if (out.length < 24) requestAnimationFrame(f); else done(out); }; requestAnimationFrame(f); })""")
                     self.assertEqual(len({x[0] for x in seen}), 1, "the page moved by itself at %d/16 (%dpx wide)" % (spot, w))
                     self.assertLessEqual(abs(seen[0][1] - tall), 2, "the page changed height at %d/16 (%dpx wide)" % (spot, w))

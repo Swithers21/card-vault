@@ -130,7 +130,8 @@ class Placeholders(unittest.TestCase):
                 self.assertAlmostEqual(w, 2.52, places=2, msg=(media, n))
                 self.assertAlmostEqual(h, 3.505, places=2, msg=(media, n))
                 self.assertAlmostEqual(img, 3.47, places=2, msg=(media, n))     # (inside its cut lines)
-        page.emulate_media(media="screen")
+        # (printed as the phone prints: with the print styles, every sheet let out of the app's frame)
+        page.emulate_media(media="print")
         pdf = page.pdf(prefer_css_page_size=True, print_background=True)
         self.assertEqual(len(re.findall(rb"/Type\s*/Page[^s]", pdf)), 2)
 

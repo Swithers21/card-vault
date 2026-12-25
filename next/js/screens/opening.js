@@ -3,6 +3,7 @@
 // your collection as you put it in, and when you're done the packs you didn't open go back in as sealed packs, with
 // their share of what you paid. It shows what you pulled is worth at today's prices against what you paid (or, with
 // nothing written down, against what the box sold for when you opened it). Kept as a "break" (store.js), and synced.
+import {pageTo} from "../scroll.js";
 import {html, useState, useEffect, useRef, Icon, Sleeve, money, moneyBig, signed, plural, cleanName, shortRarity, toast, uid, round2, fmtDate} from "../ui.js";
 import {db, useDb, put, remove, setSetting} from "../store.js";
 import {useProducts, priceOf, editionsOf, setMarket, setCards, search, inSet, packInfo} from "../data.js";
@@ -307,7 +308,7 @@ export function OpeningScreen({id}) {
     }
     undos.push(put("breaks", Object.assign({}, b, {done: new Date().toISOString(), left: leftOver, value: sum.value})));
     toast("Done" + (left ? ": " + plural(left, "unopened pack") + (b.pack ? " back in your collection" : "") : ""), () => undos.reverse().forEach(u => u()));
-    scrollTo(0, 0);
+    pageTo(0);
   };
   // (opened by mistake: back in your collection, as it was)
   const putBack = () => {

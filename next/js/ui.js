@@ -232,9 +232,10 @@ export function CardGrid({items, renderItem, min, keyOf}) {
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
-    addEventListener("scroll", on, {passive: true});
+    // (the screen scrolls inside the app's frame, not the page: its scrolling caught on the way down)
+    addEventListener("scroll", on, {passive: true, capture: true});
     addEventListener("resize", on);
-    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); cancelAnimationFrame(raf); };
+    return () => { removeEventListener("scroll", on, {capture: true}); removeEventListener("resize", on); cancelAnimationFrame(raf); };
   }, [big, rowH, rows, cols]);
   const [a, b] = big && rowH ? win : [0, rows];
   // (nothing drawn till the grid's width is known: each card's picture is sized to its tile)
