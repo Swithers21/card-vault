@@ -288,8 +288,8 @@ class App(unittest.TestCase):
         page = self.open(look={"theme": "dark", "text": "larger"})
         self.assertEqual(page.evaluate("[document.documentElement.dataset.theme, getComputedStyle(document.documentElement).fontSize]"), ["dark", "18px"])
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(27, 30, 36)")
-        page.evaluate("location.hash = '#/settings'")
-        page.locator(".chip", has_text="Light").click()
+        page.evaluate("location.hash = '#/appearance'")
+        page.locator("[aria-label='Light or dark'] .chip", has_text="Light").click()
         self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('cvn.look')).theme"), "light")
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(228, 231, 236)")
 

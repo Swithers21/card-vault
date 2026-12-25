@@ -5,6 +5,8 @@ import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
 import {back} from "./nav.js";
 import {pageTo, keepPageStill, trackSpots, arrived, takeSpot, returnTo} from "./scroll.js";
+import {readLook, setLook, startLook} from "./looks.js";
+import {AppearanceScreen, lookName} from "./screens/appearance.js";
 import {startSync, signIn, turnOff, syncNow, useSync, autoSignIn, setAutoSignIn, turnedDown} from "./sync.js";
 import {startPhotos} from "./photos.js";
 import {CardsScreen} from "./screens/cards.js";
@@ -34,7 +36,7 @@ const parse = () => {
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", appearance: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -62,6 +64,7 @@ function Screen({r}) {
     case "shop": return html`<${ShopScreen} view=${r.a}/>`;
     case "market": return r.a ? html`<${SetMarketScreen} id=${r.a}/>` : html`<${MarketScreen}/>`;
     case "settings": return html`<${SettingsScreen}/>`;
+    case "appearance": return html`<${AppearanceScreen}/>`;
     case "scans": return html`<${ScansScreen}/>`;
     case "insights": return html`<${InsightsScreen} view=${r.a}/>`;
     case "open": return html`<${OpeningScreen} id=${r.a}/>`;
@@ -95,29 +98,22 @@ function App() {
 }
 
 // ---------- Settings ----------
-const THEMES = [["auto", "Match my phone"], ["light", "Light"], ["dark", "Dark"]];
 const TEXT = [["smaller", "Smaller"], ["normal", "Normal"], ["larger", "Larger"], ["largest", "Largest"]];
-function readLook() { try { return JSON.parse(localStorage.getItem("cvn.look") || "{}"); } catch (e) { return {}; } }
-function setLook(k, v) {
-  const look = Object.assign(readLook(), {[k]: v});
-  try { localStorage.setItem("cvn.look", JSON.stringify(look)); } catch (e) { /* (storage off) */ }
-  const d = document.documentElement;
-  if (look.theme === "light" || look.theme === "dark") d.dataset.theme = look.theme; else delete d.dataset.theme;
-  if (look.text && look.text !== "normal") d.dataset.text = look.text; else delete d.dataset.text;
-}
+const MODE_NAME = {light: "Light", dark: "Dark"};
 export function SettingsScreen() {
   const [look, setL] = useState(readLook);
   const data = useDataInfo();
   const store = useDb();
-  const pick = (k, v) => { setLook(k, v); setL(readLook()); };
+  const pick = (k, v) => { setLook({[k]: v}); setL(readLook()); };
   const fees = store.settings.fees || {pct: 13.25, flat: 0.3};
   return html`
     <header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button><h1>Settings</h1></header>
-    <section class="section-h"><h2>Colours</h2></section>
-    <div class="seg" role="group" aria-label="Colours">${THEMES.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.theme || "auto") === k} onClick=${() => pick("theme", k)}>${l}</button>`)}</div>
+    <section class="section-h"><h2>Appearance</h2></section>
+    <div class="rows"><a class="row" href="#/appearance"><${Icon} name="palette"/><span><div class="row-title">Themes, colours and your background</div>
+      <div class="row-sub">${lookName(look) + " · " + (MODE_NAME[look.theme] || "Matching your phone")}</div></span><${Icon} name="chevron"/></a></div>
     <section class="section-h"><h2>Text size</h2></section>
     <div class="seg" role="group" aria-label="Text size">${TEXT.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.text || "normal") === k} onClick=${() => pick("text", k)}>${l}</button>`)}</div>
-    <p class="hint">Colours and text size are kept on this device only.</p>
+    <p class="hint">Your appearance and text size are kept on this device only.</p>
     <section class="section-h"><h2>Card Vault Wrapped</h2></section>
     <div class="btn-row">${wrappedYears(store.items).map(y => html`<a class="btn" href=${"#/wrapped/" + y}>Your ${y} in cards</a>`)}</div>
     <${SyncSection}/>
@@ -233,8 +229,10 @@ import * as store from "./store.js";
 import * as data from "./data.js";
 import * as sync from "./sync.js";
 import * as photos from "./photos.js";
-window.cvn = {store, data, sync, photos};
+import * as looks from "./looks.js";
+window.cvn = {store, data, sync, photos, looks};
 keepPageStill();
 trackSpots();
+startLook();
 render(html`<${App}/>`, document.getElementById("app"));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
