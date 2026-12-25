@@ -28,6 +28,10 @@
   --sleeve:#D5D9E0;       /* a card with no picture yet */
   --shadow:0 1px 0 rgba(26,29,36,.06),0 6px 16px -8px rgba(26,29,36,.28);
   --focus:#2B5BD7;
+  /* (a theme's accent and pattern (looks.js): Classic has none, its accent the ink) */
+  --accent:var(--ink);
+  --on-accent:var(--on-ink);
+  --pattern:none;
   /* foils */
   --rainbow:linear-gradient(100deg,#ff9fd8,#ffe27a 22%,#8ff5c9 44%,#86c4ff 66%,#c9a2ff 88%);
   --gold:linear-gradient(100deg,#b8862b,#f2d27a 35%,#fff3c4 50%,#e6bb55 65%,#a77722);
@@ -59,7 +63,7 @@ html[data-text="larger"]{font-size:18px}
 html[data-text="largest"]{font-size:20px}
 html[data-text="smaller"]{font-size:15px}
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:var(--acrylic);color:var(--ink);font:400 1rem/1.45 var(--sans);-webkit-font-smoothing:antialiased;
+body{margin:0;background-color:var(--acrylic);background-image:var(--pattern);background-attachment:fixed;color:var(--ink);font:400 1rem/1.45 var(--sans);-webkit-font-smoothing:antialiased;
   -webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
 img{display:block;max-width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -87,7 +91,7 @@ html,body{overflow:hidden}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--tab-h);border:0;background:none;
   color:var(--ink-3);font:600 .74rem/1 var(--sans);text-decoration:none}
 .tab svg{width:24px;height:24px}
-.tab[aria-current="page"]{color:var(--ink)}
+.tab[aria-current="page"]{color:var(--accent)}
 .tab[aria-current="page"] svg{stroke-width:2.2}
 @media (min-width:900px){
   .shell{padding:0 0 0 88px}
@@ -205,7 +209,7 @@ html,body{overflow:hidden}
 
 /* progress (a master set's): foil when it's finished */
 .bar{height:8px;border-radius:4px;background:var(--case-2);overflow:hidden}
-.bar > i{display:block;height:100%;background:var(--ink);border-radius:4px}
+.bar > i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .bar.done > i{background:var(--rainbow)}
 
 /* an empty screen: what to do */
@@ -874,3 +878,48 @@ textarea.input{min-height:84px;padding:10px 12px;resize:vertical;line-height:1.4
 .set-count{margin:-6px 0 12px}
 .set-year{content-visibility:auto;contain-intrinsic-size:auto 900px;margin:0 0 18px}
 .set-year-h{font:700 1.15rem/1.1 var(--cond);margin:0 0 8px}
+
+/* ---------- your look (looks.js; Settings > Appearance) ---------- */
+/* (your own picture behind everything: dimmed toward the page's colour and blurred as you set; the bars frosted over it,
+   the panels a touch see-through) */
+.look-bg{position:fixed;inset:-30px;z-index:-1;background:center/cover no-repeat;filter:blur(var(--bg-blur,0px));pointer-events:none}
+.look-bg::after{content:"";position:absolute;inset:0;background:var(--acrylic);opacity:var(--bg-dim,.45)}
+html[data-bg="picture"] body{background:transparent}
+html[data-bg="picture"]{background:var(--acrylic)}
+html[data-bg="picture"] .top{background:color-mix(in srgb,var(--acrylic) 72%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2);
+  margin-left:calc(-1 * max(var(--pad),env(safe-area-inset-left)));margin-right:calc(-1 * max(var(--pad),env(safe-area-inset-right)));
+  padding-left:max(var(--pad),env(safe-area-inset-left));padding-right:max(var(--pad),env(safe-area-inset-right))}
+@media (min-width:1212px){html[data-bg="picture"] .top{border-radius:0 0 16px 16px}}
+html[data-bg="picture"] .tabbar{background:color-mix(in srgb,var(--case) 80%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
+html[data-bg="picture"] .row,html[data-bg="picture"] .ai-box,html[data-bg="picture"] .deck-have{background:color-mix(in srgb,var(--case) 90%,transparent)}
+@media print{.look-bg{display:none}}
+/* (Settings > Appearance: screens/appearance.js) */
+.look-preview{display:grid;gap:10px;margin:4px 0 6px;padding:12px;border-radius:16px;border:1px solid var(--hair);background:var(--case-2)}
+.look-preview .row{border-radius:12px}
+.look-preview .btn-row{margin:0}
+.look-family h3{margin:14px 0 8px;font:700 .82rem/1 var(--sans);color:var(--ink-2);letter-spacing:.02em}
+.look-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.look-swatch{display:grid;gap:6px;padding:0;border:0;background:none;color:var(--ink);text-align:center;font:600 .82rem/1.1 var(--sans);cursor:pointer}
+.look-swatch-art{position:relative;display:block;aspect-ratio:4/3;border-radius:12px;border:2px solid transparent;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.look-swatch[aria-pressed="true"] .look-swatch-art{border-color:var(--accent);box-shadow:0 0 0 2px var(--case),0 0 0 4px var(--accent)}
+.look-swatch-case{position:absolute;left:14%;right:14%;bottom:14%;top:30%;display:grid;align-content:start;gap:4px;padding:7px;border-radius:7px;border:1px solid}
+.look-swatch-case i{display:block;height:4px;border-radius:2px}
+.look-swatch-case i:nth-child(2){width:60%}
+.look-swatch-case b{position:absolute;right:6px;bottom:6px;width:12px;height:12px;border-radius:50%}
+.look-pic{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:16px;align-items:start}
+.look-frame{position:relative;width:100%;border-radius:14px;background:center/cover no-repeat var(--case-2);border:1px solid var(--hair);touch-action:none;cursor:crosshair;overflow:hidden}
+.look-frame i{position:absolute;inset:0;background:var(--acrylic)}
+.look-sliders{display:grid;gap:10px}
+.look-sliders .field{margin:0}
+.look-sliders input[type=range]{width:100%;accent-color:var(--accent)}
+.look-maker{display:grid;gap:12px}
+.look-maker-row{display:grid;grid-template-columns:auto auto minmax(0,110px);gap:16px;align-items:end}
+.look-maker input[type=color]{width:64px;height:44px;padding:0;border:1px solid var(--hair);border-radius:10px;background:none}
+.look-maker input[type=range]{width:100%;accent-color:var(--accent)}
+.look-shared{margin-top:12px}
+.look-thumb{width:40px;aspect-ratio:3/4;border-radius:6px;background:center/cover no-repeat var(--case-2);border:1px solid var(--hair)}
+.look-shared-btns{display:flex;gap:6px;align-items:center}
+.look-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.look-photo{padding:0;border:0;background:none;border-radius:8px;overflow:hidden;cursor:pointer}
+.look-photo img{display:block;width:100%;aspect-ratio:59/86;object-fit:cover}
+.look-preview .chip,.look-preview .btn{display:inline-flex;align-items:center;justify-content:center}
