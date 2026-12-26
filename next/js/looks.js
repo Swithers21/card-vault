@@ -259,7 +259,7 @@ function showPicture(look) {
   if (!el) { el = document.createElement("div"); el.className = "look-bg"; el.setAttribute("aria-hidden", "true"); document.body.prepend(el); }
   d.dataset.bg = "picture";
   el.style.backgroundImage = "url(\"" + bgUrl + "\")";
-  el.style.backgroundPosition = clamp(+bg.x || 50, 0, 100) + "% " + clamp(bg.y == null ? 50 : +bg.y, 0, 100) + "%";
+  el.style.backgroundPosition = clamp(bg.x == null ? 50 : +bg.x, 0, 100) + "% " + clamp(bg.y == null ? 50 : +bg.y, 0, 100) + "%";
   d.style.setProperty("--bg-dim", String(clamp(bg.dim == null ? 0.45 : +bg.dim, 0, 0.9)));
   d.style.setProperty("--bg-blur", clamp(+bg.blur || 0, 0, 24) + "px");
   void bgV;
