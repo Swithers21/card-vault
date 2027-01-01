@@ -30,6 +30,7 @@ import {WrappedScreen, wrappedYears} from "./screens/wrapped.js";
 import {NEWS, NewsScreen} from "./news.js";
 import {QuickHost, startHold} from "./quick.js";
 import {SearchScreen} from "./screens/search.js";
+import {TradeScreen, TradesScreen} from "./screens/trade.js";
 import {setBeside} from "./swipe.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
@@ -41,7 +42,7 @@ const parse = (hash = location.hash) => {
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", appearance: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards", news: "cards", search: "search"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", appearance: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards", news: "cards", search: "search", trade: "shop", trades: "shop"};
 
 // ---------- a card beside its list (a wide screen) ----------
 // The list a card was opened from (its address), while cards are opened from it; what opens beside it (on a wide screen)
@@ -106,6 +107,8 @@ function Screen({r}) {
     case "show": return html`<${ShowScreen}/>`;
     case "wrapped": return html`<${WrappedScreen} year=${r.a}/>`;
     case "news": return html`<${NewsScreen}/>`;
+    case "trade": return html`<${TradeScreen}/>`;
+    case "trades": return html`<${TradesScreen}/>`;
     default: return html`<${CardsScreen}/>`;
   }
 }

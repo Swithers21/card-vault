@@ -9,6 +9,7 @@ import {go} from "./nav.js";
 import {AddSheet} from "./screens/add.js";
 import {MoveSheet} from "./screens/card.js";
 import {toShop} from "./screens/spares.js";
+import {addToTrade} from "./screens/trade.js";
 
 const HOLD_MS = 450, SLOP = 10;
 let show = null, shown = false;   // (the host's setter; whether the actions are up)
@@ -100,6 +101,7 @@ function QuickSheet({pid, copy, onClose}) {
         ${act("plus", mine ? "Add another copy" : "Add to your collection", null, () => setMode("add"))}
         ${movable.length ? act("move", "Move", "Now in " + places.join(", "), () => setMode("move")) : null}
         ${sendable.length ? act("shop", "Send to the shop", "Into the shop's stock, to sell", () => setMode("send")) : null}
+        ${movable.length ? act("trade", "Trade it", "Onto your side of a trade", () => { addToTrade(start && !start.grading ? start : movable[0]); onClose(); go("trade"); }) : null}
         ${wanted ? act("star", "Take off your want list", wanted.target != null ? "Your price " + money(wanted.target) : null, unwant)
           : act("star", "Want it", "Add it to your want list", want)}
         ${raw ? act("slab", "Get it graded", "Add it to your grading plan", grade) : null}

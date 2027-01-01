@@ -10,13 +10,16 @@
 //   breaks boxes and packs you opened (screens/opening.js): {id, pid (what was opened), name, packsIn, opened, paid
 //          (for it all), mode ("packs": pack by pack, or "all"), place (where the pulls go), from {place, stock}, market
 //          (its price then), started, done, pulls: [{id, pid, ed, qty, pack, item (the copy it went into)}], left}
+//   trades cards swapped with someone (screens/trade.js): {id, date, note, gave, got (each side's worth that day, cash in),
+//          cashOut, cashIn, give: [{pid, name, ed, cond, qty, value (each), paid, place}], get: [{pid, name, ed, cond,
+//          qty, value, cost (each: its share of what you gave), item (the copy it became)}]}
 // A removed record stays as {id, gone: true, mod} so another device can learn it went (sync).
 import {useState, useEffect} from "./ui.js";
 
-const DB_NAME = "cardvault-next", STORES = ["items", "lists", "wants", "sales", "photos", "breaks"];
-const DB_VERSION = 2;   // (2: breaks added)
+const DB_NAME = "cardvault-next", STORES = ["items", "lists", "wants", "sales", "photos", "breaks", "trades"];
+const DB_VERSION = 3;   // (2: breaks added; 3: trades)
 const PHOTO_DB = "cardvault-next-photos";   // (photos: a database of their own, so nothing else has to change for them)
-export const db = {items: [], lists: [], wants: [], sales: [], photos: [], breaks: [], settings: {}, worth: {}, loaded: false};
+export const db = {items: [], lists: [], wants: [], sales: [], photos: [], breaks: [], trades: [], settings: {}, worth: {}, loaded: false};
 // removed records ({id, gone: true, mod}), kept so the other device learns they went (sync.js); a few months, then let go
 const gone = Object.fromEntries(STORES.map(s => [s, new Map()]));
 const GONE_KEEP = 120 * 864e5;
