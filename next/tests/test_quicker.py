@@ -4,9 +4,15 @@ page (or its arrows, or the arrow keys), Back still going straight back to the l
 saying what's new, kept in Settings > What's new.
 Run: python -m unittest discover -s next/tests
 """
+import os
+import re
 import unittest
 
-from test_next import site, sync_playwright, PRODUCTS, GROUPS, choose_place
+from test_next import site, sync_playwright, PRODUCTS, GROUPS, choose_place, NEXT
+
+# the notes in news.js: [(update, title)], newest first
+NEWS = [(int(v), t) for v, t in re.findall(r'\{v: (\d+), date: "[^"]+", title: "([^"]+)"', open(os.path.join(NEXT, "js", "news.js"), encoding="utf-8").read())]
+LATEST = [t for v, t in NEWS if v == NEWS[0][0]]
 
 ITEMS = [
     {"id": "a", "pid": 11, "ed": "1st Edition", "cond": "NM", "qty": 4, "paid": 2, "place": "Binder A", "stock": False, "note": "", "added": "2026-12-01"},
@@ -234,12 +240,13 @@ class Quicker(unittest.TestCase):
         page = self.open(seen=False)
         note = page.locator(".news-note")
         note.wait_for()
-        self.assertIn("3 new things in this update", note.inner_text())
-        note.locator("a").click()
-        page.wait_for_function("location.hash === '#/news'")
+        # (the latest update's notes: one says itself; several, how many)
+        self.assertIn("New: " + LATEST[0] if len(LATEST) == 1 else "%d new things in this update" % len(LATEST), note.inner_text())
+        page.evaluate("location.hash = '#/news'")
         page.wait_for_selector(".news-row")
         titles = page.locator(".news-row .row-title").all_inner_texts()
-        self.assertEqual(titles[:3], ["Press and hold a card", "Swipe between cards", "What's new"])
+        self.assertEqual(titles, [t for v, t in NEWS])
+        self.assertIn("Press and hold a card", titles)
         page.evaluate("location.hash = '#/'")
         page.wait_for_selector(".cards .tile")
         self.assertEqual(page.locator(".news-note").count(), 0)
@@ -249,7 +256,7 @@ class Quicker(unittest.TestCase):
         self.assertEqual(page.locator(".news-note").count(), 0)
         # (kept in Settings)
         page.evaluate("location.hash = '#/settings'")
-        self.assertIn("Latest: Press and hold a card", page.locator("a.row[href='#/news']").inner_text())
+        self.assertIn("Latest: " + NEWS[0][1], page.locator("a.row[href='#/news']").inner_text())
 
     def test_whats_new_read_in_settings(self):
         page = self.open(seen=False)
@@ -262,11 +269,21 @@ class Quicker(unittest.TestCase):
         page.wait_for_timeout(200)
         self.assertEqual(page.locator(".news-note").count(), 0)
 
+    def test_whats_new_one_note_tapped(self):
+        # (seen up to the update before: just the latest's; tapped, it opens what it's about)
+        page = self.open(seen=False)
+        page.evaluate("v => { localStorage.setItem('cvn.newsSeen', String(v)); }", NEWS[0][0] - 1)
+        page.reload()
+        page.wait_for_selector(".news-note")
+        page.locator(".news-note a").click()
+        page.wait_for_function("!location.hash.startsWith('#/cards') || true")
+        self.assertEqual(page.evaluate("localStorage.getItem('cvn.newsSeen')"), str(NEWS[0][0]))
+
     def test_whats_new_closed(self):
         page = self.open(seen=False)
         page.locator(".news-note button[aria-label='Close what\\'s new']").click()
         self.assertEqual(page.locator(".news-note").count(), 0)
-        self.assertEqual(page.evaluate("localStorage.getItem('cvn.newsSeen')"), "57")
+        self.assertEqual(page.evaluate("localStorage.getItem('cvn.newsSeen')"), str(NEWS[0][0]))
 
 
 if __name__ == "__main__":

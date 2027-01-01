@@ -1,5 +1,6 @@
-// Card Vault: the frame. Six tabs (your cards, master sets, decks, the market, the hunt, the shop) and the screens they open, by the
-// address after # (so the phone's back gesture works): #/cards, #/card/123, #/add, #/sets, #/set/abc, #/hunt, #/shop.
+// Card Vault: the frame. Seven tabs (your cards, master sets, decks, the market, the hunt, the shop, and search) and the screens
+// they open, by the address after # (so the phone's back gesture works): #/cards, #/card/123, #/add, #/sets, #/set/abc, #/hunt,
+// #/shop, #/search. On a wide screen (the Duo unfolded, the PC) a card opened from a list shows beside it, the list still there.
 import {html, render, useState, useEffect, useRef, Icon, Toasts, plural} from "./ui.js";
 import {load, db, useDb, setSetting} from "./store.js";
 import {useDataInfo} from "./data.js";
@@ -28,17 +29,41 @@ import {ShowScreen} from "./screens/show.js";
 import {WrappedScreen, wrappedYears} from "./screens/wrapped.js";
 import {NEWS, NewsScreen} from "./news.js";
 import {QuickHost, startHold} from "./quick.js";
+import {SearchScreen} from "./screens/search.js";
+import {setBeside} from "./swipe.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
 
-const TABS = [["cards", "Cards"], ["sets", "Sets"], ["decks", "Decks"], ["market", "Market"], ["hunt", "Hunt"], ["shop", "Shop"]];
-const parse = () => {
-  const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
+const TABS = [["cards", "Cards"], ["sets", "Sets"], ["decks", "Decks"], ["market", "Market"], ["hunt", "Hunt"], ["shop", "Shop"], ["search", "Search"]];
+const parse = (hash = location.hash) => {
+  const [path, query] = String(hash || "").replace(/^#\/?/, "").split("?");
   const [page, a, b] = (path || "cards").split("/").map(decodeURIComponent);
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", appearance: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards", news: "cards"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", appearance: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards", news: "cards", search: "search"};
+
+// ---------- a card beside its list (a wide screen) ----------
+// The list a card was opened from (its address), while cards are opened from it; what opens beside it (on a wide screen)
+// is any screen of cards. Cards opened from the list beside take the one on show's place, so Back closes it.
+const BESIDE = new Set(["cards", "set", "hunt", "shop", "market", "search", "spares", "insights", "sets"]);
+const isCard = h => /^#?\/?card\//.test(String(h || ""));
+let from = null;
+addEventListener("hashchange", e => {
+  const was = "#" + ((e.oldURL || "").split("#")[1] || "");
+  if (!isCard(location.hash)) from = null;
+  else if (!isCard(was)) from = was;
+});
+const WIDE = "(min-width: 900px)";
+function useWide() {
+  const [w, setW] = useState(() => typeof matchMedia === "function" && matchMedia(WIDE).matches);
+  useEffect(() => { if (typeof matchMedia !== "function") return; const q = matchMedia(WIDE), f = () => setW(q.matches); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
+  return w;
+}
+let besideNow = false;
+// (Escape closes a card beside its list, when nothing's open over it)
+addEventListener("keydown", e => { if (e.key === "Escape" && besideNow && !e.defaultPrevented && !document.querySelector(".sheet")) back("cards"); });
+const listOf = r => { if (r.page !== "card" || !from) return null; const b = parse(from); return BESIDE.has(b.page || "cards") || !b.page ? b : null; };
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -49,6 +74,8 @@ function useRoute() {
   }, []);
   // (a new screen starts at its top; going back (or forward) returns to where you were on it: scroll.js)
   useEffect(() => {
+    // (a card beside its list: the list stays where it was; the card starts at its top)
+    if (besideNow) { const c = document.querySelector(".pane-card"); if (c) c.scrollTop = 0; return; }
     const y = takeSpot();
     if (y != null) returnTo(y); else pageTo(0);
   }, [r.page, r.a]);
@@ -58,6 +85,7 @@ function useRoute() {
 function Screen({r}) {
   switch (r.page) {
     case "card": return html`<${CardScreen} id=${+r.a} item=${r.q.get("copy")}/>`;
+    case "search": return html`<${SearchScreen} q=${r.q.get("q") || ""}/>`;
     case "add": return html`<${AddScreen} q=${r.q}/>`;
     case "sets": return html`<${SetsScreen}/>`;
     case "set": return html`<${SetScreen} id=${r.a}/>`;
@@ -82,15 +110,28 @@ function Screen({r}) {
   }
 }
 
+// (a card tapped in the list beside: shown in place of the one there, so Back closes it rather than stepping back)
+const inPlace = e => {
+  if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest('a[href^="#/card/"]');
+  if (!a || a.target) return;
+  e.preventDefault();
+  if (a.getAttribute("href") !== location.hash) location.replace(a.getAttribute("href"));
+};
 function App() {
   const r = useRoute();
   const store = useDb();
-  const tab = TAB_OF[r.page] || "cards";
+  const wide = useWide();
+  const list = wide ? listOf(r) : null;
+  besideNow = !!list;
+  setBeside(besideNow);
+  const tab = TAB_OF[(list || r).page] || "cards";
   const deals = useDeals();   // (wants at your price: counted on the Hunt tab)
   const fresh = useNewSets();  // (sets TCGplayer has added since you looked: counted on the Sets tab)
   if (!store.loaded) return html`<div class="boot"></div>`;
-  return html`<div class="shell">
-    <main class="screen" id="main"><${Screen} r=${r}/></main>
+  return html`<div class=${"shell" + (list ? " two" : "")}>
+    <main class="screen" id="main" onClickCapture=${list ? inPlace : null}><${Screen} r=${list || r}/></main>
+    ${list ? html`<aside class="pane-card" aria-label="The card" onClickCapture=${inPlace}><div class="pane-in"><${CardScreen} id=${+r.a} item=${r.q.get("copy")} beside/></div></aside>` : null}
     <nav class="tabbar" aria-label="Sections">
       ${TABS.map(([k, label]) => html`<a class="tab" href=${"#/" + k} aria-current=${tab === k ? "page" : null}><${Icon} name=${k}/>${label}${k === "hunt" && deals.length
         ? html`<span class="tab-badge" aria-label=${plural(deals.length, "want") + " at your price"}>${deals.length}</span>` : null}${k === "sets" && fresh.length

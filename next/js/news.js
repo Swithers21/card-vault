@@ -6,6 +6,10 @@ import {back} from "./nav.js";
 
 // newest first. v: the update it came with (the app's version in sw.js); short: the title mid-sentence; href: where to see it
 export const NEWS = [
+  {v: 58, date: "2027-01-01", title: "Cards beside the list", short: "cards beside the list on the unfolded Duo", href: "#/cards",
+    text: "On the unfolded Duo (and the PC), a card you tap opens beside the list instead of over it, so you can go from card to card without losing your place. Close it with the ✕ at its top."},
+  {v: 58, date: "2027-01-01", title: "One search for everything", short: "one search for everything", href: "#/search",
+    text: "The new Search tab looks through your collection, the shop, your master sets, your want list, every set and every card at once."},
   {v: 57, date: "2027-01-01", title: "Press and hold a card", short: "press and hold a card", href: "#/cards",
     text: "Press and hold any card (in your collection, a set, a binder, the shop or your want list) for quick actions: add a copy, move it, send it to the shop, want it or get it graded. On the PC, right-click it."},
   {v: 57, date: "2027-01-01", title: "Swipe between cards", short: "swipe between cards", href: "#/cards",

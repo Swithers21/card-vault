@@ -86,7 +86,7 @@ html,body{overflow:hidden}
   padding:calc(env(safe-area-inset-top) + 10px) 0 10px;min-height:56px}
 .top h1{margin:0;font:700 1.9rem/1 var(--cond);letter-spacing:-.005em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top .back{margin-left:-8px}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(6,1fr);
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(7,1fr);
   background:var(--case);border-top:1px solid var(--hair);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--tab-h);border:0;background:none;
   color:var(--ink-3);font:600 .74rem/1 var(--sans);text-decoration:none}
@@ -934,7 +934,7 @@ html[data-bg="picture"] .row,html[data-bg="picture"] .ai-box,html[data-bg="pictu
 /* (out past the screen's own padding on each side, which differ where the phone keeps a side for itself (the Duo's time
    and Wi-Fi on the right), and past the centring on a wide screen: from the tabs to the screen's edge exactly) */
 .top::before,.top::after{content:"";position:absolute;z-index:-1;pointer-events:none;
-  --centre:max(0px,(100vw - var(--rail) - 1180px) / 2);
+  --centre:max(0px,(100vw - var(--rail) - var(--pane,0px) - 1180px) / 2);
   left:calc(-1 * (var(--centre) + max(var(--pad),var(--sa-l))));right:calc(-1 * (var(--centre) + max(var(--pad),var(--sa-r))))}
 .top::before{top:0;bottom:0;background:var(--bar-top)}
 .top::after{top:100%;height:20px;background:linear-gradient(color-mix(in srgb,var(--bar-top) 45%,transparent),transparent)}
@@ -992,3 +992,36 @@ html[data-bars="solid"] .tabbar::after{display:none}
 .news-row{align-items:start}
 .news-row .row-sub{white-space:normal;line-height:1.4}
 .news-row .link{font:600 .92rem/1 var(--sans);white-space:nowrap;padding-top:4px}
+
+/* ---------- a card beside its list, on a wide screen (main.js) ----------
+   The list keeps scrolling in the frame as ever; the card is a panel on the right with its own scrolling, over what the
+   list would have had (the frame leaves it that much room). Its sheets and the quick actions come up over everything. */
+.pane-card{display:none}
+@media (min-width:900px){
+  .shell.two{--pane:clamp(400px,46vw,620px);padding-right:var(--pane)}
+  .shell.two .screen{padding-right:var(--pad)}
+  .pane-card{display:block;position:fixed;z-index:11;top:0;bottom:0;right:0;width:var(--pane);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+    background:var(--acrylic);border-left:1px solid var(--hair);box-shadow:-10px 0 24px -18px rgba(0,0,0,.5);animation:pane-in .2s cubic-bezier(.2,.8,.3,1)}
+  .pane-in{padding:0 max(var(--pad),var(--sa-r)) 32px var(--pad)}
+  .pane-card .top::before,.pane-card .top::after{left:calc(-1 * var(--pad));right:calc(-1 * max(var(--pad),var(--sa-r)))}
+  .pane-card .slab{grid-template-columns:minmax(0,1fr);gap:18px}
+  .pane-card .slab-case{max-width:340px;width:100%;margin:0 auto}
+  .pane-card .facts-4{grid-template-columns:1fr 1fr}
+  .pane-card .top h1{font-size:1.6rem}
+  .shell.two .pick-bar{right:var(--pane)}
+}
+@keyframes pane-in{from{transform:translateX(24px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){.pane-card{animation:none}}
+
+/* ---------- one search for everything (screens/search.js) ---------- */
+.search-big{margin:2px 0 14px}
+.search-big .input{height:50px;font-size:1.05rem;padding-right:48px}
+.search-clear{position:absolute;right:3px;top:50%;transform:translateY(-50%);color:var(--ink-3)}
+.search-clear svg{position:static;transform:none;width:20px;height:20px}
+.search-part{margin-bottom:6px}
+.search-row{grid-template-columns:40px minmax(0,1fr) auto}
+.search-pic{display:block;width:40px}
+.search-row .row-end small{color:var(--ink-3);font-weight:600}
+.search-more{display:block;margin:10px 2px 4px;font:600 .95rem/1 var(--sans)}
+.search-recent{flex-wrap:wrap}
+.search-big input::-webkit-search-cancel-button,.search-big input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
