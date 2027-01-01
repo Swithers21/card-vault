@@ -13,7 +13,7 @@ import {OpenButton, OpeningsOf, OpenOrSell} from "./opening.js";
 import {InDecks} from "./decks.js";
 import {swipeAt, swipeTo, useCardSwipe} from "../swipe.js";
 
-export function CardScreen({id, item}) {
+export function CardScreen({id, item, beside}) {
   const db = useDb();
   const products = useProducts([id]);
   const p = products.get(id);
@@ -30,7 +30,9 @@ export function CardScreen({id, item}) {
   const slab = useRef(null);
   const at = swipeAt();
   useCardSwipe(slab, at, id + ":" + item, !!p);
-  const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>
+  // (beside its list, on a wide screen: closed with the button up here, or Escape (main.js))
+  const head = html`<header class="top">${beside ? html`<button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Close the card"><${Icon} name="close"/></button>`
+      : html`<button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>`}
     <h1>${p ? p.goesWith || p.setName : ""}</h1>
     ${at ? html`<div class="card-steps" role="group" aria-label="Cards in the list you came from">
       <button class="icon-btn" type="button" aria-label="Previous card" disabled=${!at.prev} onClick=${() => swipeTo(at.prev, "prev")}><${Icon} name="back"/></button>
