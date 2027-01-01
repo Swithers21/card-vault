@@ -31,6 +31,8 @@ import {NEWS, NewsScreen} from "./news.js";
 import {QuickHost, startHold} from "./quick.js";
 import {SearchScreen} from "./screens/search.js";
 import {TradeScreen, TradesScreen} from "./screens/trade.js";
+import {ExportButton, exportAs, setExportAs, collectionFile, stockFile, wantsFile, tradesFile} from "./export.js";
+import {syncOn} from "./sync.js";
 import {setBeside} from "./swipe.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
@@ -168,6 +170,7 @@ export function SettingsScreen() {
     <section class="section-h"><h2>Card Vault Wrapped</h2></section>
     <div class="btn-row">${wrappedYears(store.items).map(y => html`<a class="btn" href=${"#/wrapped/" + y}>Your ${y} in cards</a>`)}</div>
     <${SyncSection}/>
+    <${SheetsSection}/>
     <${PcSection}/>
     <${ClaudeSection}/>
     <${GradingSection}/>
@@ -207,6 +210,26 @@ function SyncSection() {
     </div>
     ${st.state !== "off" ? html`<label class="check" style="margin-top:12px"><input type="checkbox" checked=${auto} onChange=${e => setAutoSignIn(e.target.checked)}/>
       <span>Sign back in to Google by itself<br/><small class="hint">When the hour-long sign-in runs out: a quick trip to Google and back, with nothing to tap</small></span></label>` : null}`;
+}
+
+// spreadsheets of what you keep (export.js): as a file, or a Google Sheet in your Drive when sync is on
+function SheetsSection() {
+  const store = useDb();
+  const [as, setAs] = useState(exportAs);
+  const pick = v => { setExportAs(v); setAs(exportAs()); };
+  const n = list => list.reduce((t, x) => t + (x.qty || 0), 0);
+  const mine = store.items.filter(x => !x.stock), stock = store.items.filter(x => x.stock);
+  return html`<section class="section-h"><h2>Spreadsheets</h2></section>
+    <p class="hint" style="margin-top:0">What you keep, as a spreadsheet: a backup of your own, or to open in Excel, Numbers or Google Sheets. Values are today's prices. A master set's checklist downloads from the bottom of its page.</p>
+    ${syncOn() ? html`<div class="seg" role="group" aria-label="Make spreadsheets as" style="margin:0 0 12px">
+      <button type="button" class="chip" aria-pressed=${as === "file"} onClick=${() => pick("file")}>A file</button>
+      <button type="button" class="chip" aria-pressed=${as === "sheet"} onClick=${() => pick("sheet")}>A Google Sheet in your Drive</button></div>` : null}
+    <div class="export-list" key=${as}>
+      <div><${ExportButton} label=${"Your collection (" + n(mine).toLocaleString() + ")"} what="collection" make=${collectionFile}/></div>
+      ${stock.length ? html`<div><${ExportButton} label=${"The shop's stock (" + n(stock).toLocaleString() + ")"} what="shop stock" make=${stockFile}/></div>` : null}
+      ${store.wants.length ? html`<div><${ExportButton} label=${"Your want list (" + store.wants.length + ")"} what="want list" make=${wantsFile}/></div>` : null}
+      ${store.trades.length ? html`<div><${ExportButton} label=${"Your trades (" + store.trades.length + ")"} what="trades" make=${() => tradesFile()}/></div>` : null}
+    </div>`;
 }
 
 // your PriceCharting key: kept on this device only

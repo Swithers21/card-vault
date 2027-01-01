@@ -7,6 +7,7 @@ import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo
 import {TEMPLATES, hasRules, rulesSummary, RulesEditor, RulesPreview, RulesSheet} from "./rules.js";
 import {back, go} from "../nav.js";
 import {offerList} from "../swipe.js";
+import {ExportButton, checklistFile} from "../export.js";
 import {arrange, moved, saveLayout, copy, copied, pasted, newPack, newGap, newCopy, newHold, newCenter, centerName, CenterPicker, fitOf, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, PackHold, FitSheet, HoldSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
@@ -232,7 +233,8 @@ export function SetScreen({id}) {
       <div class=${"pockets" + (cols >= 4 ? " dense" : "")}>${pg.map(x => pocket(x))}</div>
     </section>`)}</div>`}
     ${cards && !shown.length ? html`<p class="hint">${show === "need" ? "Nothing missing." : "None yet."}</p>` : null}
-    <div class="btn-row" style="margin-top:28px"><button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
+    <div class="btn-row" style="margin-top:28px"><${ExportButton} quiet label="Download this checklist" what=${list.name + " checklist"} make=${() => checklistFile(list)}/>
+      <button class="btn btn-quiet" type="button" onClick=${stop}><${Icon} name="trash"/>Stop tracking</button></div>
     ${adding ? html`<${PickCards} list=${list} onClose=${() => setAdding(false)}/>` : null}
     ${zoomAt != null && zoomable[zoomAt] ? html`<${ZoomCard} at=${zoomAt} onAt=${setZoomAt} onClose=${() => setZoomAt(null)}
       items=${zoomable.map(x => ({key: x.key, p: x.card || prods.get(x.pack || x.center) || null, pack: !!x.pack, fit: fitOf(list, x.key),
