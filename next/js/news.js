@@ -6,6 +6,8 @@ import {back} from "./nav.js";
 
 // newest first. v: the update it came with (the app's version in sw.js); short: the title mid-sentence; href: where to see it
 export const NEWS = [
+  {v: 59, date: "2027-01-01", title: "Trade mode", short: "trade mode", href: "#/trade",
+    text: "Shop > Trade: put the cards you're giving from your collection on one side and the ones you're getting on the other, plus any cash, and see whether it's fair as you go. Make the trade and your cards go out, theirs come in, and it's kept in Your trades. Press and hold a card and tap Trade it to start from there."},
   {v: 58, date: "2027-01-01", title: "Cards beside the list", short: "cards beside the list on the unfolded Duo", href: "#/cards",
     text: "On the unfolded Duo (and the PC), a card you tap opens beside the list instead of over it, so you can go from card to card without losing your place. Close it with the ✕ at its top."},
   {v: 58, date: "2027-01-01", title: "One search for everything", short: "one search for everything", href: "#/search",
