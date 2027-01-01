@@ -199,6 +199,8 @@ def build():
     for k in ("off", "noTopic"):
         if al.get(k):
             alerts[k] = True
+    if al.get("app") == "next":   # (the new Card Vault's alerts file, not the old one's)
+        alerts["app"] = "next"
     if al.get("configured") and al_fresh and not al.get("ok"):
         alerts["error"] = str(al.get("error") or "unknown")
         problem("alerts-failed", "alerts", "Phone alerts couldn't be sent tonight: %s." % alerts["error"])

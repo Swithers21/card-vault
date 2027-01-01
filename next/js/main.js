@@ -33,6 +33,7 @@ import {SearchScreen} from "./screens/search.js";
 import {TradeScreen, TradesScreen} from "./screens/trade.js";
 import {ExportButton, exportAs, setExportAs, collectionFile, stockFile, wantsFile, tradesFile} from "./export.js";
 import {syncOn} from "./sync.js";
+import {AlertsSection, startAlerts} from "./alerts.js";
 import {setBeside} from "./swipe.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
@@ -171,6 +172,7 @@ export function SettingsScreen() {
     <div class="btn-row">${wrappedYears(store.items).map(y => html`<a class="btn" href=${"#/wrapped/" + y}>Your ${y} in cards</a>`)}</div>
     <${SyncSection}/>
     <${SheetsSection}/>
+    <${AlertsSection}/>
     <${PcSection}/>
     <${ClaudeSection}/>
     <${GradingSection}/>
@@ -297,7 +299,9 @@ function GradingSection() {
 }
 
 // ---------- start ----------
-load().then(startPhotos).then(startSync);
+const loaded = load();
+loaded.then(startPhotos).then(startSync);
+loaded.then(startAlerts);   // (the price alerts file kept up to date: alerts.js)
 // (for checking the app: its storage and data, from the browser's console or a test)
 import * as store from "./store.js";
 import * as data from "./data.js";
