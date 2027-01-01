@@ -8,6 +8,8 @@ import {db as store, useDb, noteWorth, setSetting} from "../store.js";
 import {moveCopies, placeKey} from "./card.js";
 import {PlacePicker} from "./add.js";
 import {WrappedBanner} from "./wrapped.js";
+import {NewsNote} from "../news.js";
+import {offerList} from "../swipe.js";
 import {useProducts, priceOf, copyValue, condFactor, useDataInfo, bySet, setOf, setDateOf, inSet, rarityRank} from "../data.js";
 import {go} from "../nav.js";
 import {FilterSheet, applyFilters, activeChips, filterCount, langOf, LANGUAGES} from "./filters.js";
@@ -142,6 +144,8 @@ export function CardsScreen() {
   const words = SORTS.find(s => s[0] === sort);
   const [folded, setFolded] = useFolded();
   const named = shown.groups.filter(g => g.name), allFolded = named.length > 0 && named.every(g => folded[g.key]);
+  // (a card opened from here swipes through the cards shown, in this order; not the ones folded away)
+  offerList(shown.groups.filter(g => !(g.name && folded[g.key])).flatMap(g => g.items).filter(o => o.p).map(o => "#/card/" + o.p.id + "?copy=" + o.item.id));
   // (the ones that can move: not away at a grading company)
   const movable = useMemo(() => shown.groups.flatMap(g => g.items).filter(o => o.p && !o.item.grading), [shown]);
   const allPicked = !!picked && movable.length > 0 && movable.every(o => picked[o.item.id]);
@@ -166,7 +170,8 @@ export function CardsScreen() {
       <div class="worth-sub">${plural(worth.copies, "card")}${worth.change != null && Math.abs(worth.change) >= 0.01 ? html` · <b class=${worth.change > 0 ? "gain" : "loss"}>${signed(worth.change)}</b> this week` : null}</div>
     </section>
     <${WrappedBanner}/>
-    ${best && best.p ? html`<a class="trophy" href=${"#/card/" + best.p.id + "?copy=" + best.item.id}>
+    <${NewsNote}/>
+    ${best && best.p ? html`<a class="trophy" href=${"#/card/" + best.p.id + "?copy=" + best.item.id} data-hold=${best.p.id + ":" + best.item.id}>
       <${Sleeve} p=${best.p} eager/>
       <div><div class="trophy-label">Your best card</div><div class="trophy-name">${cleanName(best.p.name)}</div>
         <div class="hint">${best.p.number} · ${shortRarity(best.p.rarity)}</div><div class="trophy-value">${money(best.value)}</div></div></a>` : null}
@@ -271,7 +276,7 @@ function SortSheet({sort, rev, onPick, onClose}) {
 
 export function Tile({o}) {
   const {item, p, value} = o;
-  return html`<a class="tile" href=${p ? "#/card/" + p.id + "?copy=" + item.id : null}>
+  return html`<a class="tile" href=${p ? "#/card/" + p.id + "?copy=" + item.id : null} data-hold=${p ? p.id + ":" + item.id : null}>
     <${Sleeve} p=${p} qty=${item.qty}/>
     <div class="tile-meta"><div class="tile-name">${p ? cleanName(p.name) : "…"}</div>
       <div class="tile-sub">${p ? tileSub(p, item.print) : ""}</div><div class="tile-price">${value != null ? money(value) : ""}</div></div></a>`;

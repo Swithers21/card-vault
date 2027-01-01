@@ -955,3 +955,40 @@ html[data-bars="solid"] .tabbar::after{display:none}
   .tabbar::after{top:0;bottom:0;left:100%;right:auto;width:20px;height:auto;background:linear-gradient(to right,color-mix(in srgb,var(--bar-bottom) 45%,transparent),transparent)}
 }
 .look-bar-colour{margin-top:10px}.look-bar-colour input[type=color]{width:64px;height:44px;padding:0;border:1px solid var(--hair);border-radius:10px;background:none}
+
+/* ---------- press and hold a card: quick actions (quick.js) ---------- */
+[data-hold]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[data-hold]{transition:transform .18s ease}
+[data-hold].holding{transform:scale(.95)}
+@media (prefers-reduced-motion:reduce){[data-hold]{transition:none}[data-hold].holding{transform:none;opacity:.8}}
+.quick-head{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:14px;align-items:start;padding:6px 0 16px}
+.quick-pic{display:block}
+.quick-words h2{margin:2px 0 4px;font:700 1.35rem/1.1 var(--cond)}
+.quick-words .hint{margin:0}
+.quick-price{margin:6px 0 2px;font:700 1.25rem/1 var(--cond)}
+.quick-acts .row{grid-template-columns:auto minmax(0,1fr) auto;cursor:pointer}
+.quick-acts .row>.ico:first-child{width:22px;height:22px;color:var(--accent)}
+.quick-acts .row>.ico:last-child{width:18px;height:18px;color:var(--ink-3)}
+@media (max-width:759px){.quick-head>.icon-btn{margin-right:max(0px,calc(env(safe-area-inset-right) - var(--pad)))}}
+
+/* ---------- swiping between cards (swipe.js) ---------- */
+.slab[data-swipe]{touch-action:pan-y}
+.slab-case{will-change:auto}
+.card-steps{display:flex;align-items:center;gap:0;flex:none;margin-right:-8px}
+.card-steps .num{font:600 .88rem/1 var(--sans);color:var(--ink-3);min-width:4.2em;text-align:center;white-space:nowrap}
+.card-steps .icon-btn:disabled{opacity:.3}
+@media (max-width:420px){.card-steps .num{min-width:0;font-size:.8rem}.card-steps .icon-btn{width:38px}}
+
+/* ---------- what's new (news.js) ---------- */
+.news-note{position:relative;margin:0 0 18px;border-radius:16px;background:color-mix(in srgb,var(--accent) 11%,var(--case));
+  border:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+.news-note a{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;padding:12px 50px 12px 14px;color:inherit;text-decoration:none}
+.news-note .news-mark{grid-row:1 / span 2}
+.news-note b{font:700 1.08rem/1.2 var(--cond)}
+.news-note small{font:500 .9rem/1.35 var(--sans);color:var(--ink-2)}
+.news-note .icon-btn{position:absolute;top:4px;right:4px;color:var(--ink-3)}
+.news-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.news-mark .ico{width:20px;height:20px}
+.news-row{align-items:start}
+.news-row .row-sub{white-space:normal;line-height:1.4}
+.news-row .link{font:600 .92rem/1 var(--sans);white-space:nowrap;padding-top:4px}

@@ -6,6 +6,7 @@ import {db, useDb, put, remove, setSetting} from "../store.js";
 import {sets as allSets, setCards, products, named, search, priceOf, useDataInfo, useProducts, ruleCards} from "../data.js";
 import {TEMPLATES, hasRules, rulesSummary, RulesEditor, RulesPreview, RulesSheet} from "./rules.js";
 import {back, go} from "../nav.js";
+import {offerList} from "../swipe.js";
 import {arrange, moved, saveLayout, copy, copied, pasted, newPack, newGap, newCopy, newHold, newCenter, centerName, CenterPicker, fitOf, filled, perOf, colsOf, pageMinOf, pocketName, BinderSheet, PackPicker, ArrangeBar, PackArt, PackHold, FitSheet, HoldSheet, dragPocket, holdScroll, FlipBinder, ZoomCard, lookOf} from "./binder.js";
 
 const ownedPids = items => { const s = new Set(); for (const x of items) if (!x.stock && x.qty > 0) s.add(x.pid); return s; };
@@ -188,6 +189,8 @@ export function SetScreen({id}) {
   const flipView = list.view === "flip" && !arranging;   // (arranging: the pages down the screen, to drag between)
   // (flipping: a tap on a card shows it up close, then the next pocket and the next)
   const zoomable = flipView ? shown.filter(x => x.card || x.pack || (x.center && prods.get(x.center))) : [];
+  // (a card opened from here swipes through the pockets, in the binder's order)
+  if (!arranging) offerList([...new Set(shown.map(x => x.pack || x.center || (x.card && x.card.id)).filter(Boolean))].map(id => "#/card/" + id));
   const pocket = (slot, bare) => {
     // (a field center to decorate with: its card, had if you've a copy; not one of the set's to collect)
     const own = slot;
@@ -203,8 +206,9 @@ export function SetScreen({id}) {
     if (arranging) return html`<button type="button" class=${cls} key=${slot.key} data-key=${String(slot.key)} aria-pressed=${on} aria-label=${pocketName(slot)}
       onPointerDown=${placing ? null : e => dragPocket(e, drop)} onClick=${() => tap(slot)}>${inner}</button>`;
     if (slot.gap || slot.hold) return html`<div class=${cls} key=${slot.key}>${inner}</div>`;
-    if (bare) return html`<button type="button" class=${cls} key=${slot.key} title=${pocketName(slot)} aria-label=${"Up close: " + pocketName(slot)} onClick=${() => setZoomAt(zoomable.indexOf(own))}>${inner}</button>`;
-    return html`<a class=${cls} key=${slot.key} href=${"#/card/" + (slot.pack || slot.center || p.id)} title=${bare ? pocketName(slot) : null}>${inner}</a>`;
+    const hold = slot.pack || slot.center || (p && p.id) || null;
+    if (bare) return html`<button type="button" class=${cls} key=${slot.key} title=${pocketName(slot)} aria-label=${"Up close: " + pocketName(slot)} data-hold=${hold} onClick=${() => setZoomAt(zoomable.indexOf(own))}>${inner}</button>`;
+    return html`<a class=${cls} key=${slot.key} href=${"#/card/" + hold} title=${bare ? pocketName(slot) : null} data-hold=${hold}>${inner}</a>`;
   };
   return html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("sets")} aria-label="Back"><${Icon} name="back"/></button><h1>${list.name}</h1>
       <button class="icon-btn" type="button" aria-label="Binder layout" onClick=${() => setSheet("binder")}><${Icon} name="binder"/></button>

@@ -51,7 +51,7 @@ export function ShopScreen() {
     <${SparesLink}/>
     <section class="section-h"><h2>Stock</h2><span class="hint">${toList ? plural(toList, "card") + " not listed yet · " : ""}Tap a card to sell it</span></section>
     ${stock.length ? html`<${CardGrid} items=${stock.slice().sort((a, b) => (b.value ?? 0) - (a.value ?? 0))} keyOf=${o => o.item.id}
-        renderItem=${o => html`<button type="button" class="tile" onClick=${() => setSelling(o)}><${Sleeve} p=${o.p} qty=${o.item.qty}/>
+        renderItem=${o => html`<button type="button" class="tile" onClick=${() => setSelling(o)} data-hold=${o.p ? o.p.id + ":" + o.item.id : null}><${Sleeve} p=${o.p} qty=${o.item.qty}/>
           <div class="tile-meta"><div class="tile-name">${o.p ? cleanName(o.p.name) : "…"}</div><div class="tile-sub">${o.item.cond} · ${o.p ? shortRarity(o.p.rarity) : ""}</div><div class="tile-price">${money(o.value)}</div></div></button>`}/>`
       : html`<div class="empty" style="padding:24px 8px"><p>Cards you're selling go here, apart from your own collection. Add them, then record each sale.</p><a class="btn btn-ink" href="#/add?to=shop"><${Icon} name="plus"/>Add stock</a></div>`}
     ${recent.length ? html`<section class="section-h"><h2>Recent sales</h2></section>
