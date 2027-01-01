@@ -14,6 +14,13 @@ Each night, after the new prices are in, this sends (through ntfy, like the PC's
   - Forbidden & Limited list changes for cards you own or want (once per change)
 It never prints card names, the topic or the file id: a public repository's logs are public.
 
+The new Card Vault (/next/, its js/alerts.js) keeps a file of its own the same way (same key format, same secret), with
+{"app": "next", settings: {ntfyTopic, siteUrl, wants, bans}, wants: [{pid, name, number, target}], cards: [{name, lang}]}
+inside. For it, with its own prices (next-data/prices.json and ocg-prices.json, as the app shows them, Japanese and
+Korean cards too):
+  - want-list cards at or under your price: once each, until the price goes back over it (so a later drop says so again)
+  - Forbidden & Limited list changes for cards you own or want (once per change)
+
 Status for the website goes to ocg-cache/alerts-status.json (site_status.py adds it to update-status.json);
 what was already sent is kept in ocg-cache/alerts-state.json (the workflow saves that folder between runs).
 Needs the "cryptography" package (the workflow installs it when the secret is set).
@@ -37,6 +44,9 @@ DATA_FILE = os.environ.get("CARDVAULT_TCG_DATA", os.path.join(HERE, "tcgplayer-d
 BANLIST = os.environ.get("CARDVAULT_BANLIST_OUT", os.path.join(HERE, "banlist.json"))
 DOWNLOAD = os.environ.get("CARDVAULT_ALERTS_DOWNLOAD", "https://drive.google.com/uc?export=download&id=%s")
 BAN_LISTS = {"tcg": "TCG", "ocg": "OCG"}
+NEXT_DATA = os.environ.get("CARDVAULT_NEXT_DATA", os.path.join(HERE, "next-data"))
+NEXT_SITE = "https://swithers21.github.io/card-vault/next/"
+NEXT_EDITIONS = ["1st Edition", "Limited", "Unlimited", "Normal"]   # (the app's order for a printing's price: data.js)
 
 
 class Problem(Exception):
@@ -178,6 +188,85 @@ def ban_changes(data, today):
     return out
 
 
+# ---------- the new Card Vault ----------
+def read_next_prices():
+    """The new Card Vault's prices, as it shows them: {printing id: {edition: (market, lowest, market a day ago)}}, and when."""
+    out, day = {}, ""
+    for name in ("prices.json", "ocg-prices.json"):
+        data = read_json(os.path.join(NEXT_DATA, name), None)
+        if not isinstance(data, dict):
+            if name == "prices.json":
+                raise Problem("there were no prices to compare")
+            continue
+        if name == "prices.json":
+            day = str(data.get("generated") or "")
+        eds = data.get("editions") or []
+        cols = data.get("prices") or {}
+        for pid, flat in zip(cols.get("id") or [], cols.get("p") or []):
+            for i in range(0, len(flat) - 5, 6):
+                e = eds[flat[i]] if isinstance(flat[i], int) and 0 <= flat[i] < len(eds) else None
+                if e:
+                    out.setdefault(pid, {})[e] = (flat[i + 1], flat[i + 2], flat[i + 3])
+    return out, day
+
+
+def next_price(editions):
+    """A printing's price the way the app picks it: 1st Edition, then Limited, Unlimited, Normal, then any."""
+    for e in NEXT_EDITIONS + list(editions or {}):
+        v = (editions or {}).get(e)
+        if v and isinstance(v[0], (int, float)):
+            return v
+    return None
+
+
+def next_deals(data, prices):
+    """Wants at or under your price: [{key, name, number, market, target, low}], and the keys of all of them."""
+    out, keys = [], set()
+    for w in data.get("wants") or []:
+        if not isinstance(w, dict):
+            continue
+        target = w.get("target")
+        if isinstance(target, bool) or not isinstance(target, (int, float)):
+            continue
+        v = next_price(prices.get(w.get("pid")))
+        if not v or v[0] > target:
+            continue
+        key = "want-%s-%s" % (w.get("pid"), target)
+        keys.add(key)
+        out.append({"key": key, "name": str(w.get("name") or "A card"), "number": str(w.get("number") or ""), "market": v[0], "target": target, "low": v[1]})
+    return out, keys
+
+
+def run_next(data, settings, state, alerted, send, day_now):
+    """The new Card Vault's alerts: returns the keys already told about, as they are now."""
+    site = str(settings.get("siteUrl") or NEXT_SITE)
+    prices, day = read_next_prices()
+    if settings.get("wants", True) is not False and day and day != state.get("nextPricesFrom"):
+        deals, at = next_deals(data, prices)
+        new = [d for d in deals if d["key"] not in alerted]
+        ok = True
+        if new:
+            title = "Card Vault: %s" % ("%s is at your price" % new[0]["name"] if len(new) == 1 else "%d wants are at your price" % len(new))
+            lines = ["%s%s: $%.2f, your price $%.2f" % (d["name"], " (%s)" % d["number"] if d["number"] else "", d["market"], d["target"]) for d in new]
+            ok = send(title, lines, ["moneybag"], site + "#/hunt")
+            if ok:
+                alerted += [d["key"] for d in new]
+        if ok:
+            state["nextPricesFrom"] = day
+            # (ones no longer at your price are let go, so a later drop is told about again)
+            alerted[:] = [k for k in alerted if not k.startswith("want-") or k in at]
+    if settings.get("bans", True) is not False:
+        like_old = {"collection": [{"name": x.get("name"), "language": x.get("lang") or "English", "productId": 1 if (x.get("lang") or "English") == "English" else None}
+                                   for x in data.get("cards") or [] if isinstance(x, dict)],
+                    "wants": [{"name": w.get("name"), "number": w.get("number"), "kind": "card"} for w in data.get("wants") or [] if isinstance(w, dict)]}
+        bans = [b for b in ban_changes(like_old, day_now) if b["key"] not in alerted]
+        if bans:
+            title = "Card Vault: the ban list changed for %s" % ("one of your cards" if len(bans) == 1 else "%d of your cards" % len(bans))
+            if send(title, [b["text"] for b in bans], ["no_entry"], site):
+                alerted += [b["key"] for b in bans]
+    return alerted
+
+
 def run():
     t = now()
     stamp = t.replace(microsecond=0).isoformat()
@@ -189,27 +278,37 @@ def run():
     data = unlock(download(file_id), key)
     if data.get("off"):
         print("Phone alerts from GitHub: turned off in Card Vault.")
-        return {"checked": stamp, "configured": True, "off": True, "ok": True}, 0
+        return dict({"checked": stamp, "configured": True, "off": True, "ok": True}, **({"app": "next"} if data.get("app") == "next" else {})), 0
     settings = data.get("settings") or {}
     if not re.match(r"^[A-Za-z0-9_-]{8,64}$", str(settings.get("ntfyTopic") or "")):
         print("Phone alerts from GitHub: no ntfy topic in Card Vault's Settings.")
-        return {"checked": stamp, "configured": True, "ok": True, "noTopic": True}, 0
+        return dict({"checked": stamp, "configured": True, "ok": True, "noTopic": True}, **({"app": "next"} if data.get("app") == "next" else {})), 0
     state = read_json(os.path.join(CACHE, "alerts-state.json"), None)
     first = not isinstance(state, dict)
     state = state if isinstance(state, dict) else {}
     alerted = [k for k in state.get("alerted") or [] if isinstance(k, str)]
-    if first:
+    if first and data.get("app") != "next":
         # (the first night: cards already late were told about by the PC, and Card Vault shows them anyway)
         alerted += [x["key"] for x in up.late_at_grader(data, t.date())]
     sent, failed = 0, 0
 
-    def send(title, lines, tags):
+    def send(title, lines, tags, click=None):
         nonlocal sent, failed
-        if up.send_phone_alert(settings, title, lines, tags):
+        if up.send_phone_alert(dict(settings, siteUrl=click) if click else settings, title, lines, tags):
             sent += 1
             return True
         failed += 1
         return False
+
+    if data.get("app") == "next":
+        alerted = run_next(data, settings, state, alerted, send, t.date())
+        state["alerted"] = alerted[-400:]
+        write_json(os.path.join(CACHE, "alerts-state.json"), state)
+        print("Phone alerts from GitHub (the new Card Vault): %d sent%s." % (sent, ", %d couldn't be sent" % failed if failed else ""))
+        status = {"checked": stamp, "configured": True, "ok": not failed, "app": "next"}
+        if failed:
+            status["error"] = "ntfy didn't take %d alert%s" % (failed, "" if failed == 1 else "s")
+        return status, 0
 
     # 1) prices: once per TCGplayer price day, like the PC's updater after it downloads new prices
     today_prices, previous, generated = read_prices()

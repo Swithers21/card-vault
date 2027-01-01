@@ -6,6 +6,8 @@ import {back} from "./nav.js";
 
 // newest first. v: the update it came with (the app's version in sw.js); short: the title mid-sentence; href: where to see it
 export const NEWS = [
+  {v: 61, date: "2027-01-01", title: "Price alerts on your phone", short: "price alerts on your phone", href: "#/settings",
+    text: "Settings > Price alerts: when a card on your want list drops to your price, or the ban list changes for a card you own or want, the nightly update sends a notification to your phone through the ntfy app, with Card Vault closed. Set it up once, and save the key it gives you on GitHub."},
   {v: 60, date: "2027-01-01", title: "Spreadsheets of your cards", short: "spreadsheets of your cards", href: "#/settings",
     text: "Settings > Spreadsheets: your collection, the shop's stock, your want list or your trades as a spreadsheet, for a backup of your own or to open in Excel or Google Sheets. With sync on, it can go straight into a Google Sheet in your Drive. A master set's checklist downloads from the bottom of its page."},
   {v: 59, date: "2027-01-01", title: "Trade mode", short: "trade mode", href: "#/trade",

@@ -156,6 +156,30 @@ export async function driveSheet(name, csv) {
   return f.webViewLink || "https://docs.google.com/spreadsheets/d/" + f.id + "/edit";
 }
 
+// the locked alerts file (alerts.js): made once, shared as "anyone with the link" so the nightly update can read it
+// without your sign-in (it's locked: unreadable without the key you gave GitHub), then written over as things change.
+// With no sign-in just now: an error with .signedOut
+const signedIn = () => { const t = token(); if (!t) { const e = new Error("signed out"); e.signedOut = true; throw e; } return t; };
+export async function newAlertsFile(body) {
+  const t = signedIn(), boundary = "cvn" + Math.random().toString(36).slice(2);
+  const meta = {name: "Card Vault price alerts (locked).json", mimeType: "application/json",
+    description: "A locked copy of what Card Vault's nightly price alerts need. Unreadable without the key you gave GitHub."};
+  const multi = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n--" + boundary +
+    "\r\nContent-Type: application/json\r\n\r\n" + body + "\r\n--" + boundary + "--";
+  const r = await drive(UPLOAD + "files?uploadType=multipart&fields=id", {method: "POST", headers: {"Content-Type": "multipart/related; boundary=" + boundary}, body: multi}, t);
+  if (!r.ok) throw new Error("Drive said " + r.status);
+  const id = (await r.json()).id;
+  const p = await drive(API + "files/" + id + "/permissions?fields=id", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({role: "reader", type: "anyone"})}, t);
+  if (!p.ok) throw new Error("Drive wouldn't share the file (" + p.status + ")");
+  return id;
+}
+export async function writeAlertsFile(id, body) {
+  const t = signedIn();
+  const r = await drive(UPLOAD + "files/" + encodeURIComponent(id) + "?uploadType=media&fields=id", {method: "PATCH", headers: {"Content-Type": "application/json"}, body}, t);
+  if (r.status === 404) { const e = new Error("the alerts file isn't in your Google Drive any more"); e.gone = true; throw e; }
+  if (!r.ok) throw new Error("Drive said " + r.status);
+}
+
 // ---------- your photos: each a picture of its own in the "Card Vault photos" folder ----------
 async function photoFolder(t) {
   const known = read(FOLDER_KEY, null);
