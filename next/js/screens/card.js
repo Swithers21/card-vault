@@ -1,6 +1,6 @@
 // A card's page, as a graded slab: the label (name, code, rarity, condition), the card, its price and how it has moved,
 // your copies of it, the tournament decks it's played in, and its other printings.
-import {html, useState, useEffect, Icon, Sleeve, Spark, money, signed, plural, cleanName, shortRarity, labelOf, foilOf, toast, uid, tcgplayerUrl, round2, fmtDate} from "../ui.js";
+import {html, useState, useEffect, useRef, Icon, Sleeve, Spark, money, signed, plural, cleanName, shortRarity, labelOf, foilOf, toast, uid, tcgplayerUrl, round2, fmtDate} from "../ui.js";
 import {db, useDb, put, remove, setSetting} from "../store.js";
 import {pcKeyNow, pcLookup, pcKnown, pcWhy, pcSearch, pcChoose, usePc, GRADE_LABELS} from "../pricecharting.js";
 import {COMPANIES, companyName} from "../grading.js";
@@ -11,6 +11,7 @@ import {PhotoSheet} from "./photo.js";
 import {ownPhoto, wrongPhoto} from "../photos.js";
 import {OpenButton, OpeningsOf, OpenOrSell} from "./opening.js";
 import {InDecks} from "./decks.js";
+import {swipeAt, swipeTo, useCardSwipe} from "../swipe.js";
 
 export function CardScreen({id, item}) {
   const db = useDb();
@@ -25,8 +26,16 @@ export function CardScreen({id, item}) {
   const [photo, setPhoto] = useState(false);
   const [others, setOthers] = useState([]);
   useEffect(() => { let live = true; setOthers([]); printings(id).then(l => live && setOthers(l.filter(x => x.id !== id))); return () => { live = false; }; }, [id]);
+  // (opened from a list: swipe to its next or previous card, or the arrows up here)
+  const slab = useRef(null);
+  const at = swipeAt();
+  useCardSwipe(slab, at, id + ":" + item, !!p);
   const head = html`<header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button>
-    <h1>${p ? p.goesWith || p.setName : ""}</h1></header>`;
+    <h1>${p ? p.goesWith || p.setName : ""}</h1>
+    ${at ? html`<div class="card-steps" role="group" aria-label="Cards in the list you came from">
+      <button class="icon-btn" type="button" aria-label="Previous card" disabled=${!at.prev} onClick=${() => swipeTo(at.prev, "prev")}><${Icon} name="back"/></button>
+      <span class="num" aria-live="polite">${at.i + 1} of ${at.n}</span>
+      <button class="icon-btn" type="button" aria-label="Next card" disabled=${!at.next} onClick=${() => swipeTo(at.next, "next")}><${Icon} name="chevron"/></button></div>` : null}</header>`;
   if (!p) return head;
   // (TCGplayer's photo the wrong card's: not shown for this printing, here or anywhere, Yugipedia's scan or another
   // printing's photo instead; undone the same way)
@@ -46,7 +55,7 @@ export function CardScreen({id, item}) {
   // (what it was then, and how far it has come since)
   const fact = (label, then) => { const c = change(then); return html`<div class="fact"><b>${money(then)}</b><span>${label}</span>${c != null && Math.abs(c) >= 0.01 ? html`<span class=${"fact-change " + (c > 0 ? "gain" : "loss")}>${signed(c)} since</span>` : null}</div>`; };
   return html`${head}
-    <div class="slab">
+    <div class="slab" ref=${slab} data-swipe=${at ? "" : null}>
       <div class="slab-case">
         <div class=${"slab-label" + (foil ? " foil-" + foil : "")}>
           <div class="slab-name">${cleanName(p.name)}</div>
@@ -92,7 +101,7 @@ export function CardScreen({id, item}) {
       </div>
     </div>
     ${others.length ? html`<div class="section-h"><h2>Other printings</h2><span class="hint">${plural(others.length, "printing")}</span></div>
-      <div class="cards" style="--cols:var(--add-cols,3)">${others.slice(0, 30).map(o => html`<a class="tile" key=${o.id} href=${"#/card/" + o.id}>
+      <div class="cards" style="--cols:var(--add-cols,3)">${others.slice(0, 30).map(o => html`<a class="tile" key=${o.id} href=${"#/card/" + o.id} data-hold=${o.id}>
         <${Sleeve} p=${o} qty=${0}/>
         <div class="tile-meta"><div class="tile-name">${o.number || o.setCode}</div><div class="tile-sub">${shortRarity(o.rarity)}</div><div class="tile-price">${money(priceOf(o)?.m)}</div></div></a>`)}</div>` : null}
     ${adding ? html`<${AddSheet} p=${p} forShop=${adding === "shop"} onClose=${() => setAdding(false)}/>` : null}
@@ -121,7 +130,7 @@ export function moveCopies(c, n, to) {
   return () => undos.reverse().forEach(u => u());
 }
 const copyWords = c => [c.grade ? c.grade.co + " " + c.grade.g : (c.ed || "Any edition") + ", " + condName(c.cond), c.stock ? "in the shop" : ""].filter(Boolean).join(", ");
-function MoveSheet({p, copies, start, onClose}) {
+export function MoveSheet({p, copies, start, onClose}) {
   const [from, setFrom] = useState((copies.find(c => start && c.id === start.id) || copies[0]).id);
   const c = copies.find(x => x.id === from) || copies[0];
   const [n, setN] = useState(c.qty);

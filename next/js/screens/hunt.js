@@ -55,8 +55,8 @@ function Deals() {
   if (!deals.length) return null;
   return html`<section class="section-h hunt-head"><h2>At your price</h2><span class="hint">${plural(deals.length, "want")}</span></section>
     <div class="rows deals">${deals.map(({w, p, deal}) => html`<div class="row" key=${w.id}>
-      <a href=${"#/card/" + w.pid} style="width:44px;display:block"><${Sleeve} p=${p}/></a>
-      <a href=${"#/card/" + w.pid} style="text-decoration:none;min-width:0"><div class="row-title">${cleanName(p.name)}</div>
+      <a href=${"#/card/" + w.pid} style="width:44px;display:block" data-hold=${w.pid}><${Sleeve} p=${p}/></a>
+      <a href=${"#/card/" + w.pid} style="text-decoration:none;min-width:0" data-hold=${w.pid}><div class="row-title">${cleanName(p.name)}</div>
         <div class="row-sub">Market <b class="gain">${money(deal.market)}</b> · your price ${money(deal.target)}${deal.low != null ? " · lowest listing " + money(deal.low) : ""}</div></a>
       <span class="row-end"><a class="btn" href=${tcgplayerUrl(p)} target="_blank" rel="noopener">Buy</a></span></div>`)}</div>`;
 }
@@ -133,8 +133,8 @@ function WantRow({w, p}) {
   const sub = !p ? "Not in TCGplayer's card list any more" : isSealed(p) ? (pr && pr.low != null ? "Lowest listing " + money(pr.low) : "") : [p.number, labelOf(p)].filter(Boolean).join(" · ");
   const deal = dealOf(w, p);
   return html`<div class="row">
-    <a href=${"#/card/" + w.pid} style="width:44px;display:block"><${Sleeve} p=${p}/></a>
-    <span style="min-width:0"><a href=${"#/card/" + w.pid} style="text-decoration:none"><div class="row-title">${p ? cleanName(p.name) : "A printing you wanted"}</div><div class="row-sub">${sub}</div></a>
+    <a href=${"#/card/" + w.pid} style="width:44px;display:block" data-hold=${p ? w.pid : null}><${Sleeve} p=${p}/></a>
+    <span style="min-width:0"><a href=${"#/card/" + w.pid} style="text-decoration:none" data-hold=${p ? w.pid : null}><div class="row-title">${p ? cleanName(p.name) : "A printing you wanted"}</div><div class="row-sub">${sub}</div></a>
       ${p ? html`<button class="link want-price" type="button" onClick=${() => setPricing(true)}>${w.target != null ? html`Your price ${money(w.target)}${deal ? html` <b class="gain">· at it now</b>` : null}` : "Set your price"}</button>` : null}</span>
     ${pricing ? html`<${TargetSheet} w=${w} p=${p} onClose=${() => setPricing(false)}/>` : null}
     <span class="row-end"><div class="num">${money(pr && pr.m)}</div>${p ? html`<a class="hint" href=${tcgplayerUrl(p)} target="_blank" rel="noopener">Buy</a>` : null}
@@ -159,8 +159,8 @@ function MissingOne({list, k, open, setOpen}) {
   if (!need.length) return null;
   return html`<${Group} k=${k} open=${open} onToggle=${setOpen} title=${list.name} sub=${plural(need.length, "card") + " · about " + moneyBig(worth(need))}>
     <div class="rows">${need.map(({p, pr}) => html`<div class="row" key=${p.id}>
-      <a href=${"#/card/" + p.id} style="width:40px;display:block"><${Sleeve} p=${p}/></a>
-      <a href=${"#/card/" + p.id} style="text-decoration:none;min-width:0"><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${[p.number, labelOf(p)].filter(Boolean).join(" · ")}</div></a>
+      <a href=${"#/card/" + p.id} style="width:40px;display:block" data-hold=${p.id}><${Sleeve} p=${p}/></a>
+      <a href=${"#/card/" + p.id} style="text-decoration:none;min-width:0" data-hold=${p.id}><div class="row-title">${cleanName(p.name)}</div><div class="row-sub">${[p.number, labelOf(p)].filter(Boolean).join(" · ")}</div></a>
       <span class="row-end"><div class="num">${money(pr && pr.m)}</div><a class="hint" href=${tcgplayerUrl(p)} target="_blank" rel="noopener">Buy</a></span></div>`)}</div></${Group}>`;
 }
 

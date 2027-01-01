@@ -26,6 +26,8 @@ import {aiKeyNow, looksLikeKey, setAiKey, dropAiKey, aiCredit, setAiCredit, aiBu
 import {PrintScreen} from "./screens/placeholders.js";
 import {ShowScreen} from "./screens/show.js";
 import {WrappedScreen, wrappedYears} from "./screens/wrapped.js";
+import {NEWS, NewsScreen} from "./news.js";
+import {QuickHost, startHold} from "./quick.js";
 import {pcKeyNow, setPcKey, pcSearch} from "./pricecharting.js";
 import {COMPANIES} from "./grading.js";
 
@@ -36,7 +38,7 @@ const parse = () => {
   return {page, a, b, q: new URLSearchParams(query || "")};
 };
 // which tab a screen belongs to
-const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", appearance: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards"};
+const TAB_OF = {cards: "cards", card: "cards", add: "cards", settings: "cards", appearance: "cards", scans: "cards", insights: "cards", open: "cards", spares: "shop", sets: "sets", set: "sets", "new-set": "sets", hunt: "hunt", shop: "shop", market: "market", decks: "decks", deck: "decks", built: "decks", print: "sets", show: "shop", wrapped: "cards", news: "cards"};
 
 function useRoute() {
   const [r, setR] = useState(parse);
@@ -75,6 +77,7 @@ function Screen({r}) {
     case "print": return html`<${PrintScreen} id=${r.a}/>`;
     case "show": return html`<${ShowScreen}/>`;
     case "wrapped": return html`<${WrappedScreen} year=${r.a}/>`;
+    case "news": return html`<${NewsScreen}/>`;
     default: return html`<${CardsScreen}/>`;
   }
 }
@@ -93,6 +96,7 @@ function App() {
         ? html`<span class="tab-badge" aria-label=${plural(deals.length, "want") + " at your price"}>${deals.length}</span>` : null}${k === "sets" && fresh.length
         ? html`<span class="tab-badge" aria-label=${plural(fresh.length, "new set")}>${fresh.length}</span>` : null}</a>`)}
     </nav>
+    <${QuickHost}/>
     <${Toasts}/>
   </div>`;
 }
@@ -111,6 +115,9 @@ export function SettingsScreen() {
     <section class="section-h"><h2>Appearance</h2></section>
     <div class="rows"><a class="row" href="#/appearance"><${Icon} name="palette"/><span><div class="row-title">Themes, colours and your background</div>
       <div class="row-sub">${lookName(look) + " · " + (MODE_NAME[look.theme] || "Matching your phone")}</div></span><${Icon} name="chevron"/></a></div>
+    <section class="section-h"><h2>What's new</h2></section>
+    <div class="rows"><a class="row" href="#/news"><${Icon} name="sparkle"/><span><div class="row-title">What's new in Card Vault</div>
+      <div class="row-sub">Latest: ${NEWS[0].title}</div></span><${Icon} name="chevron"/></a></div>
     <section class="section-h"><h2>Text size</h2></section>
     <div class="seg" role="group" aria-label="Text size">${TEXT.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.text || "normal") === k} onClick=${() => pick("text", k)}>${l}</button>`)}</div>
     <p class="hint">Your appearance and text size are kept on this device only.</p>
@@ -234,5 +241,6 @@ window.cvn = {store, data, sync, photos, looks};
 keepPageStill();
 trackSpots();
 startLook();
+startHold();
 render(html`<${App}/>`, document.getElementById("app"));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
