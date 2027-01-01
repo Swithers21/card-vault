@@ -6,6 +6,8 @@ import {back} from "./nav.js";
 
 // newest first. v: the update it came with (the app's version in sw.js); short: the title mid-sentence; href: where to see it
 export const NEWS = [
+  {v: 60, date: "2027-01-01", title: "Spreadsheets of your cards", short: "spreadsheets of your cards", href: "#/settings",
+    text: "Settings > Spreadsheets: your collection, the shop's stock, your want list or your trades as a spreadsheet, for a backup of your own or to open in Excel or Google Sheets. With sync on, it can go straight into a Google Sheet in your Drive. A master set's checklist downloads from the bottom of its page."},
   {v: 59, date: "2027-01-01", title: "Trade mode", short: "trade mode", href: "#/trade",
     text: "Shop > Trade: put the cards you're giving from your collection on one side and the ones you're getting on the other, plus any cash, and see whether it's fair as you go. Make the trade and your cards go out, theirs come in, and it's kept in Your trades. Press and hold a card and tap Trade it to start from there."},
   {v: 58, date: "2027-01-01", title: "Cards beside the list", short: "cards beside the list on the unfolded Duo", href: "#/cards",

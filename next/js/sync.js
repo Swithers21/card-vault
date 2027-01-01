@@ -141,6 +141,21 @@ async function upload(t, id, data) {
   return (await r.json()).id;
 }
 
+// a spreadsheet made into a Google Sheet in your Drive (Card Vault can only see the files it makes there): its link.
+// With no sign-in just now: an error with .signedOut
+export async function driveSheet(name, csv) {
+  const t = token();
+  if (!t) { const e = new Error("signed out"); e.signedOut = true; throw e; }
+  const boundary = "cvn" + Math.random().toString(36).slice(2);
+  const meta = {name, mimeType: "application/vnd.google-apps.spreadsheet", description: "Made by Card Vault."};
+  const multi = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n--" + boundary +
+    "\r\nContent-Type: text/csv; charset=UTF-8\r\n\r\n" + csv + "\r\n--" + boundary + "--";
+  const r = await drive(UPLOAD + "files?uploadType=multipart&fields=id,webViewLink", {method: "POST", headers: {"Content-Type": "multipart/related; boundary=" + boundary}, body: multi}, t);
+  if (!r.ok) throw new Error("Drive said " + r.status);
+  const f = await r.json();
+  return f.webViewLink || "https://docs.google.com/spreadsheets/d/" + f.id + "/edit";
+}
+
 // ---------- your photos: each a picture of its own in the "Card Vault photos" folder ----------
 async function photoFolder(t) {
   const known = read(FOLDER_KEY, null);

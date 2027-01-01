@@ -1045,3 +1045,8 @@ html[data-bars="solid"] .tabbar::after{display:none}
 .trade-scale i{display:block;height:100%;background:var(--ink-3);border-right:2px solid var(--case);transition:width .25s ease}
 .trade-verdict{grid-column:1 / -1;margin:2px 0 0;font:700 1.08rem/1.2 var(--cond)}
 .trade-unpriced,.trade-total .btn-row{grid-column:1 / -1;margin:2px 0 0}
+
+/* ---------- spreadsheets (export.js) ---------- */
+.export-list{display:grid;gap:10px;justify-items:start}
+.export-done{margin:6px 0 0}
+.btn-row .export-done{flex-basis:100%;margin:0}
